@@ -10,9 +10,19 @@ versioned JSON request and receives typed output describing what it should do.
 
 ## Project status
 
-This repository is in the planning stage. The 0.1.0 contract and architecture
-are documented here, in [`SPEC.md`](SPEC.md), and in [`docs/adr/`](docs/adr/).
-No library implementation or build targets exist yet.
+The 0.1.0 contract and architecture are documented here, in
+[`SPEC.md`](SPEC.md), and in [`docs/adr/`](docs/adr/). The repository currently
+implements the accept-only firewall translation tracer bullet: a minimal valid
+Translation Request targets iptables and produces an owned Translation Plan
+with one `iptables-restore --noflush` Command.
+
+## Building and testing
+
+```text
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
 ## Planned 0.1.0 scope
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-- Design status: 0.1.0 contract defined; implementation deferred
+- Design status: 0.1.0 contract defined; accept-only tracer bullet implemented
 - Primary language: C99
 - Deliverable: reusable, in-process C library
 - Initial Target: iptables
@@ -11,8 +11,8 @@
 - Public C ABI version: 1
 - JSON implementation dependency: `json-c`, private to implementation blocks
 
-This document defines the intended 0.1.0 behavior. It is the normative source
-for implementation. No source or build files exist yet.
+This document defines the intended 0.1.0 behavior and is the normative source
+for implementation.
 
 ## Summary
 
