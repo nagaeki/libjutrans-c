@@ -157,6 +157,8 @@ JUTRANS_API int jutrans_result_set_failure(
         }
     }
 
+    jutrans_plan_destroy(result->plan);
+    result->plan = NULL;
     free(result->message);
     free(result->path);
     result->status = status;
@@ -169,7 +171,8 @@ JUTRANS_API int jutrans_result_attach_plan(
     jutrans_result *result,
     jutrans_plan *plan)
 {
-    if (result == NULL || plan == NULL) {
+    if (result == NULL || plan == NULL ||
+        result->status != JUTRANS_STATUS_OK) {
         return 0;
     }
 
