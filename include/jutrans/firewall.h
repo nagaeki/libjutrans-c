@@ -89,6 +89,46 @@ struct jutrans_firewall {
     size_t term_count;
 };
 
+static const char *const jutrans_firewall_configuration_keys[] = {
+    "firewall",
+    "interfaces"
+};
+static const char *const jutrans_firewall_interfaces_keys[] = {
+    "interface"
+};
+static const char *const jutrans_firewall_interface_keys[] = {
+    "name",
+    "unit"
+};
+static const char *const jutrans_firewall_unit_keys[] = {
+    "name",
+    "family"
+};
+static const char *const jutrans_firewall_firewall_keys[] = {
+    "family"
+};
+static const char *const jutrans_firewall_family_keys[] = {
+    "inet"
+};
+static const char *const jutrans_firewall_inet_keys[] = {
+    "filter"
+};
+static const char *const jutrans_firewall_filter_keys[] = {
+    "name",
+    "term"
+};
+static const char *const jutrans_firewall_ingress_filter_keys[] = {
+    "input"
+};
+static const char *const jutrans_firewall_term_keys[] = {
+    "name",
+    "from",
+    "then"
+};
+
+#define JUTRANS_FIREWALL_KEY_COUNT(keys) \
+    (sizeof(keys) / sizeof((keys)[0]))
+
 static char *jutrans_firewall_copy_string(const char *value)
 {
     size_t length;
@@ -221,9 +261,41 @@ static int jutrans_firewall_check_keys(
     return 1;
 }
 
+static const jutrans_config_node *jutrans_firewall_check_object(
+    const jutrans_config_node *node,
+    const char *const *allowed,
+    size_t allowed_count,
+    const char *not_object_message,
+    const char *path,
+    jutrans_result **error)
+{
+    if (node == NULL ||
+        jutrans_config_node_get_kind(node) !=
+            JUTRANS_CONFIG_NODE_OBJECT) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INVALID_CONFIGURATION,
+            not_object_message,
+            path);
+        return NULL;
+    }
+    if (allowed != NULL &&
+        !jutrans_firewall_check_keys(
+            node,
+            allowed,
+            allowed_count,
+            path,
+            error)) {
+        return NULL;
+    }
+    return node;
+}
+
 static const jutrans_config_node *jutrans_firewall_get_object(
     const jutrans_config_node *parent,
     const char *key,
+    const char *const *allowed,
+    size_t allowed_count,
     const char *path,
     jutrans_result **error)
 {
@@ -238,16 +310,13 @@ static const jutrans_config_node *jutrans_firewall_get_object(
             path);
         return NULL;
     }
-    if (jutrans_config_node_get_kind(node) !=
-        JUTRANS_CONFIG_NODE_OBJECT) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Configuration value must be an object",
-            path);
-        return NULL;
-    }
-    return node;
+    return jutrans_firewall_check_object(
+        node,
+        allowed,
+        allowed_count,
+        "Configuration value must be an object",
+        path,
+        error);
 }
 
 static const jutrans_config_node *jutrans_firewall_get_array(
@@ -642,11 +711,6 @@ static int jutrans_firewall_parse_terms(
     jutrans_firewall *firewall,
     jutrans_result **error)
 {
-    static const char *const allowed_term_keys[] = {
-        "name",
-        "from",
-        "then"
-    };
     size_t term_count;
     size_t index;
     size_t previous;
@@ -686,23 +750,14 @@ static int jutrans_firewall_parse_terms(
             sizeof(path),
             "configuration.firewall.family.inet.filter[0].term[%zu]",
             index);
-        term_node = jutrans_config_array_get(terms_node, index);
-        if (term_node == NULL ||
-            jutrans_config_node_get_kind(term_node) !=
-                JUTRANS_CONFIG_NODE_OBJECT) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "Term must be an object",
-                path);
-            return 0;
-        }
-        if (!jutrans_firewall_check_keys(
-                term_node,
-                allowed_term_keys,
-                sizeof(allowed_term_keys) / sizeof(allowed_term_keys[0]),
-                path,
-                error)) {
+        term_node = jutrans_firewall_check_object(
+            jutrans_config_array_get(terms_node, index),
+            jutrans_firewall_term_keys,
+            JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_term_keys),
+            "Term must be an object",
+            path,
+            error);
+        if (term_node == NULL) {
             return 0;
         }
 
@@ -748,13 +803,13 @@ static int jutrans_firewall_parse_terms(
         from_node = jutrans_config_object_get(term_node, "from");
         if (from_node != NULL) {
             snprintf(child_path, sizeof(child_path), "%s.from", path);
-            if (jutrans_config_node_get_kind(from_node) !=
-                JUTRANS_CONFIG_NODE_OBJECT) {
-                jutrans_firewall_report(
-                    error,
-                    JUTRANS_STATUS_INVALID_CONFIGURATION,
+            if (jutrans_firewall_check_object(
+                    from_node,
+                    NULL,
+                    0,
                     "from must be an object",
-                    child_path);
+                    child_path,
+                    error) == NULL) {
                 return 0;
             }
             if (!jutrans_firewall_parse_match(
@@ -776,13 +831,13 @@ static int jutrans_firewall_parse_terms(
                 child_path);
             return 0;
         }
-        if (jutrans_config_node_get_kind(then_node) !=
-            JUTRANS_CONFIG_NODE_OBJECT) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
+        if (jutrans_firewall_check_object(
+                then_node,
+                NULL,
+                0,
                 "then must be an object",
-                child_path);
+                child_path,
+                error) == NULL) {
             return 0;
         }
         if (!jutrans_firewall_parse_action(
@@ -803,26 +858,6 @@ static int jutrans_firewall_parse_attachment(
     char **interface_name,
     jutrans_result **error)
 {
-    static const char *const root_keys[] = {
-        "interface"
-    };
-    static const char *const interface_keys[] = {
-        "name",
-        "unit"
-    };
-    static const char *const unit_keys[] = {
-        "name",
-        "family"
-    };
-    static const char *const family_keys[] = {
-        "inet"
-    };
-    static const char *const inet_keys[] = {
-        "filter"
-    };
-    static const char *const filter_keys[] = {
-        "input"
-    };
     const jutrans_config_node *interfaces;
     const jutrans_config_node *interface_node;
     const jutrans_config_node *unit_node;
@@ -838,8 +873,8 @@ static int jutrans_firewall_parse_attachment(
 
     if (!jutrans_firewall_check_keys(
             interfaces_node,
-            root_keys,
-            sizeof(root_keys) / sizeof(root_keys[0]),
+            jutrans_firewall_interfaces_keys,
+            JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_interfaces_keys),
             "configuration.interfaces",
             error)) {
         return 0;
@@ -862,23 +897,14 @@ static int jutrans_firewall_parse_attachment(
         return 0;
     }
 
-    interface_node = jutrans_config_array_get(interfaces, 0);
-    if (interface_node == NULL ||
-        jutrans_config_node_get_kind(interface_node) !=
-            JUTRANS_CONFIG_NODE_OBJECT) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "interface must be an object",
-            "configuration.interfaces.interface[0]");
-        return 0;
-    }
-    if (!jutrans_firewall_check_keys(
-            interface_node,
-            interface_keys,
-            sizeof(interface_keys) / sizeof(interface_keys[0]),
-            "configuration.interfaces.interface[0]",
-            error)) {
+    interface_node = jutrans_firewall_check_object(
+        jutrans_config_array_get(interfaces, 0),
+        jutrans_firewall_interface_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_interface_keys),
+        "interface must be an object",
+        "configuration.interfaces.interface[0]",
+        error);
+    if (interface_node == NULL) {
         return 0;
     }
     if (!jutrans_firewall_get_string(
@@ -925,23 +951,14 @@ static int jutrans_firewall_parse_attachment(
         return 0;
     }
 
-    unit_node = jutrans_config_array_get(unit_node, 0);
-    if (unit_node == NULL ||
-        jutrans_config_node_get_kind(unit_node) !=
-            JUTRANS_CONFIG_NODE_OBJECT) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "unit must be an object",
-            "configuration.interfaces.interface[0].unit[0]");
-        return 0;
-    }
-    if (!jutrans_firewall_check_keys(
-            unit_node,
-            unit_keys,
-            sizeof(unit_keys) / sizeof(unit_keys[0]),
-            "configuration.interfaces.interface[0].unit[0]",
-            error)) {
+    unit_node = jutrans_firewall_check_object(
+        jutrans_config_array_get(unit_node, 0),
+        jutrans_firewall_unit_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_unit_keys),
+        "unit must be an object",
+        "configuration.interfaces.interface[0].unit[0]",
+        error);
+    if (unit_node == NULL) {
         return 0;
     }
     if (!jutrans_firewall_get_string(
@@ -965,49 +982,31 @@ static int jutrans_firewall_parse_attachment(
     family_node = jutrans_firewall_get_object(
         unit_node,
         "family",
+        jutrans_firewall_family_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_family_keys),
         "configuration.interfaces.interface[0].unit[0].family",
         error);
     if (family_node == NULL) {
         return 0;
     }
-    if (!jutrans_firewall_check_keys(
-            family_node,
-            family_keys,
-            sizeof(family_keys) / sizeof(family_keys[0]),
-            "configuration.interfaces.interface[0].unit[0].family",
-            error)) {
-        return 0;
-    }
     inet_node = jutrans_firewall_get_object(
         family_node,
         "inet",
+        jutrans_firewall_inet_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_inet_keys),
         "configuration.interfaces.interface[0].unit[0].family.inet",
         error);
     if (inet_node == NULL) {
         return 0;
     }
-    if (!jutrans_firewall_check_keys(
-            inet_node,
-            inet_keys,
-            sizeof(inet_keys) / sizeof(inet_keys[0]),
-            "configuration.interfaces.interface[0].unit[0].family.inet",
-            error)) {
-        return 0;
-    }
     filter_node = jutrans_firewall_get_object(
         inet_node,
         "filter",
+        jutrans_firewall_ingress_filter_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_ingress_filter_keys),
         "configuration.interfaces.interface[0].unit[0].family.inet.filter",
         error);
     if (filter_node == NULL) {
-        return 0;
-    }
-    if (!jutrans_firewall_check_keys(
-            filter_node,
-            filter_keys,
-            sizeof(filter_keys) / sizeof(filter_keys[0]),
-            "configuration.interfaces.interface[0].unit[0].family.inet.filter",
-            error)) {
         return 0;
     }
     if (!jutrans_firewall_get_string(
@@ -1036,23 +1035,6 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
     size_t length,
     jutrans_result **error)
 {
-    static const char *const root_keys[] = {
-        "firewall",
-        "interfaces"
-    };
-    static const char *const firewall_keys[] = {
-        "family"
-    };
-    static const char *const family_keys[] = {
-        "inet"
-    };
-    static const char *const inet_keys[] = {
-        "filter"
-    };
-    static const char *const filter_keys[] = {
-        "name",
-        "term"
-    };
     jutrans_config_tree *tree;
     const jutrans_config_node *root;
     const jutrans_config_node *firewall_node;
@@ -1099,8 +1081,8 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
     }
     if (!jutrans_firewall_check_keys(
             root,
-            root_keys,
-            sizeof(root_keys) / sizeof(root_keys[0]),
+            jutrans_firewall_configuration_keys,
+            JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_configuration_keys),
             "configuration",
             error)) {
         goto cleanup;
@@ -1108,6 +1090,8 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
     interfaces_node = jutrans_firewall_get_object(
         root,
         "interfaces",
+        NULL,
+        0,
         "configuration.interfaces",
         error);
     if (interfaces_node == NULL) {
@@ -1117,49 +1101,31 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
     firewall_node = jutrans_firewall_get_object(
         root,
         "firewall",
+        jutrans_firewall_firewall_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_firewall_keys),
         "configuration.firewall",
         error);
     if (firewall_node == NULL) {
         goto cleanup;
     }
-    if (!jutrans_firewall_check_keys(
-            firewall_node,
-            firewall_keys,
-            sizeof(firewall_keys) / sizeof(firewall_keys[0]),
-            "configuration.firewall",
-            error)) {
-        goto cleanup;
-    }
     family_node = jutrans_firewall_get_object(
         firewall_node,
         "family",
+        jutrans_firewall_family_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_family_keys),
         "configuration.firewall.family",
         error);
     if (family_node == NULL) {
         goto cleanup;
     }
-    if (!jutrans_firewall_check_keys(
-            family_node,
-            family_keys,
-            sizeof(family_keys) / sizeof(family_keys[0]),
-            "configuration.firewall.family",
-            error)) {
-        goto cleanup;
-    }
     inet_node = jutrans_firewall_get_object(
         family_node,
         "inet",
+        jutrans_firewall_inet_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_inet_keys),
         "configuration.firewall.family.inet",
         error);
     if (inet_node == NULL) {
-        goto cleanup;
-    }
-    if (!jutrans_firewall_check_keys(
-            inet_node,
-            inet_keys,
-            sizeof(inet_keys) / sizeof(inet_keys[0]),
-            "configuration.firewall.family.inet",
-            error)) {
         goto cleanup;
     }
 
@@ -1180,23 +1146,14 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
         goto cleanup;
     }
 
-    filter_node = jutrans_config_array_get(filters_node, 0);
-    if (filter_node == NULL ||
-        jutrans_config_node_get_kind(filter_node) !=
-            JUTRANS_CONFIG_NODE_OBJECT) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Filter must be an object",
-            "configuration.firewall.family.inet.filter[0]");
-        goto cleanup;
-    }
-    if (!jutrans_firewall_check_keys(
-            filter_node,
-            filter_keys,
-            sizeof(filter_keys) / sizeof(filter_keys[0]),
-            "configuration.firewall.family.inet.filter[0]",
-            error)) {
+    filter_node = jutrans_firewall_check_object(
+        jutrans_config_array_get(filters_node, 0),
+        jutrans_firewall_filter_keys,
+        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_filter_keys),
+        "Filter must be an object",
+        "configuration.firewall.family.inet.filter[0]",
+        error);
+    if (filter_node == NULL) {
         goto cleanup;
     }
     if (!jutrans_firewall_get_string(
