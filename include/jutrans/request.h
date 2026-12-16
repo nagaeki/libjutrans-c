@@ -35,6 +35,7 @@ JUTRANS_API void jutrans_request_destroy(jutrans_request *request);
 #define JUTRANS_REQUEST_IMPLEMENTATION_INCLUDED
 
 #include <json-c/json.h>
+#include <jutrans/internal/json.h>
 
 #include <limits.h>
 #include <stdlib.h>
@@ -106,6 +107,7 @@ JUTRANS_API jutrans_request *jutrans_request_parse(
     struct json_object *configuration_object;
     struct json_object_iter iter;
     enum json_tokener_error tokener_error;
+    jutrans_json_scan_status scan_status;
     size_t parse_end;
     size_t index;
     const char *target;
@@ -172,6 +174,26 @@ JUTRANS_API jutrans_request *jutrans_request_parse(
                 NULL);
             return NULL;
         }
+    }
+
+    scan_status = jutrans_json_check_duplicate_object_keys(json, length);
+    if (scan_status == JUTRANS_JSON_SCAN_DUPLICATE) {
+        json_object_put(root);
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INVALID_JSON,
+            "JSON input contains duplicate object keys",
+            NULL);
+        return NULL;
+    }
+    if (scan_status != JUTRANS_JSON_SCAN_OK) {
+        json_object_put(root);
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to validate JSON object keys",
+            NULL);
+        return NULL;
     }
 
     if (!json_object_is_type(root, json_type_object)) {

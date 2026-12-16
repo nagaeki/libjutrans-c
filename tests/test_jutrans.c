@@ -354,6 +354,78 @@ static int test_match_conditions_require_versioned_descriptor(void)
     return 1;
 }
 
+static int test_configuration_rejects_duplicate_json_keys(void)
+{
+    static const char *duplicate =
+        "{\"duplicate\":true,\"duplicate\":false}";
+    static const char *escaped_duplicate =
+        "{\"duplicate\":true,\"duplic\\u0061te\":false}";
+    jutrans_config_tree *tree;
+    jutrans_result *error;
+
+    error = NULL;
+    tree = jutrans_config_parse(duplicate, strlen(duplicate), &error);
+    CHECK(tree == NULL);
+    CHECK(error != NULL);
+    CHECK(jutrans_result_get_status(error) == JUTRANS_STATUS_INVALID_JSON);
+    jutrans_result_destroy(error);
+
+    error = NULL;
+    tree = jutrans_config_parse(
+        escaped_duplicate,
+        strlen(escaped_duplicate),
+        &error);
+    CHECK(tree == NULL);
+    CHECK(error != NULL);
+    CHECK(jutrans_result_get_status(error) == JUTRANS_STATUS_INVALID_JSON);
+    jutrans_result_destroy(error);
+    return 1;
+}
+
+static int test_translation_request_rejects_duplicate_json_keys(void)
+{
+    char request[4096];
+    size_t inner_length;
+    int written;
+    jutrans_result *result;
+
+    written = snprintf(
+        request,
+        sizeof(request),
+        "{"
+        "\"format_version\":1,"
+        "\"target\":\"bogus\","
+        "\"target\":\"iptables\","
+        "\"configuration\":%s"
+        "}",
+        minimal_configuration);
+    CHECK(written > 0 && (size_t)written < sizeof(request));
+    result = jutrans_translate_request(request, (size_t)written);
+    CHECK(result != NULL);
+    CHECK(jutrans_result_get_status(result) == JUTRANS_STATUS_INVALID_JSON);
+    CHECK(jutrans_result_get_plan(result) == NULL);
+    jutrans_result_destroy(result);
+
+    inner_length = strlen(minimal_configuration) - 2;
+    written = snprintf(
+        request,
+        sizeof(request),
+        "{"
+        "\"format_version\":1,"
+        "\"target\":\"iptables\","
+        "\"configuration\":{\"firewall\":null,%.*s}"
+        "}",
+        (int)inner_length,
+        minimal_configuration + 1);
+    CHECK(written > 0 && (size_t)written < sizeof(request));
+    result = jutrans_translate_request(request, (size_t)written);
+    CHECK(result != NULL);
+    CHECK(jutrans_result_get_status(result) == JUTRANS_STATUS_INVALID_JSON);
+    CHECK(jutrans_result_get_plan(result) == NULL);
+    jutrans_result_destroy(result);
+    return 1;
+}
+
 static int test_failure_result_rejects_attaching_plan(void)
 {
     jutrans_result *result;
@@ -383,6 +455,8 @@ int main(void)
     passed = test_successful_results_own_independent_plans() && passed;
     passed = test_marking_successful_result_as_failure_clears_plan() && passed;
     passed = test_match_conditions_require_versioned_descriptor() && passed;
+    passed = test_configuration_rejects_duplicate_json_keys() && passed;
+    passed = test_translation_request_rejects_duplicate_json_keys() && passed;
     passed = test_failure_result_rejects_attaching_plan() && passed;
 
     return passed ? 0 : 1;

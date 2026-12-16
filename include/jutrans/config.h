@@ -68,6 +68,7 @@ JUTRANS_API void jutrans_config_tree_destroy(jutrans_config_tree *tree);
 #define JUTRANS_CONFIG_IMPLEMENTATION_INCLUDED
 
 #include <json-c/json.h>
+#include <jutrans/internal/json.h>
 
 #include <limits.h>
 #include <stdlib.h>
@@ -124,6 +125,7 @@ JUTRANS_API jutrans_config_tree *jutrans_config_parse(
     struct json_tokener *tokener;
     struct json_object *root;
     enum json_tokener_error tokener_error;
+    jutrans_json_scan_status scan_status;
     size_t parse_end;
     size_t index;
     jutrans_config_tree *tree;
@@ -187,6 +189,26 @@ JUTRANS_API jutrans_config_tree *jutrans_config_parse(
                 NULL);
             return NULL;
         }
+    }
+
+    scan_status = jutrans_json_check_duplicate_object_keys(json, length);
+    if (scan_status == JUTRANS_JSON_SCAN_DUPLICATE) {
+        json_object_put(root);
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_JSON,
+            "JSON input contains duplicate object keys",
+            NULL);
+        return NULL;
+    }
+    if (scan_status != JUTRANS_JSON_SCAN_OK) {
+        json_object_put(root);
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to validate JSON object keys",
+            NULL);
+        return NULL;
     }
 
     tree = (jutrans_config_tree *)calloc(1, sizeof(*tree));
