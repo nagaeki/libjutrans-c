@@ -5,6 +5,7 @@
 #include <jutrans/result.h>
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,6 +20,8 @@ typedef enum jutrans_firewall_terminal_action {
 } jutrans_firewall_terminal_action;
 
 typedef struct jutrans_firewall_match_conditions {
+    uint32_t abi_version;
+    size_t struct_size;
     const char *source_address;
     const char *destination_address;
     const char *protocol;
@@ -43,6 +46,10 @@ JUTRANS_API jutrans_firewall_terminal_action
 jutrans_firewall_term_get_action(
     const jutrans_firewall *firewall,
     size_t index);
+/*
+ * The caller initializes abi_version to JUTRANS_ABI_VERSION and struct_size to
+ * sizeof(*conditions) before passing the descriptor.
+ */
 JUTRANS_API int jutrans_firewall_term_get_matches(
     const jutrans_firewall *firewall,
     size_t index,
@@ -1268,21 +1275,22 @@ JUTRANS_API int jutrans_firewall_term_get_matches(
 {
     const jutrans_firewall_match *match;
 
-    if (conditions == NULL) {
-        return 0;
-    }
-    memset(conditions, 0, sizeof(*conditions));
-    if (firewall == NULL || index >= firewall->term_count) {
+    if (conditions == NULL ||
+        conditions->abi_version != JUTRANS_ABI_VERSION ||
+        conditions->struct_size < sizeof(*conditions) ||
+        firewall == NULL ||
+        index >= firewall->term_count) {
         return 0;
     }
 
     match = &firewall->terms[index].match;
-    if (match->source_address[0] != '\0') {
-        conditions->source_address = match->source_address;
-    }
-    if (match->destination_address[0] != '\0') {
-        conditions->destination_address = match->destination_address;
-    }
+    conditions->source_address = match->source_address[0] == '\0'
+        ? NULL
+        : match->source_address;
+    conditions->destination_address = match->destination_address[0] == '\0'
+        ? NULL
+        : match->destination_address;
+    conditions->protocol = NULL;
     if (match->protocol == 1) {
         conditions->protocol = "tcp";
     } else if (match->protocol == 2) {

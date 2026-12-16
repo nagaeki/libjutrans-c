@@ -58,6 +58,48 @@ static const char *minimal_request =
     "    }"
     "}";
 
+static const char *minimal_configuration =
+    "{"
+    "    \"firewall\": {"
+    "        \"family\": {"
+    "            \"inet\": {"
+    "                \"filter\": ["
+    "                    {"
+    "                        \"name\": \"edge-in\","
+    "                        \"term\": ["
+    "                            {"
+    "                                \"name\": \"allow-all\","
+    "                                \"then\": {"
+    "                                    \"accept\": true"
+    "                                }"
+    "                            }"
+    "                        ]"
+    "                    }"
+    "                ]"
+    "            }"
+    "        }"
+    "    },"
+    "    \"interfaces\": {"
+    "        \"interface\": ["
+    "            {"
+    "                \"name\": \"eth0\","
+    "                \"unit\": ["
+    "                    {"
+    "                        \"name\": \"0\","
+    "                        \"family\": {"
+    "                            \"inet\": {"
+    "                                \"filter\": {"
+    "                                    \"input\": \"edge-in\""
+    "                                }"
+    "                            }"
+    "                        }"
+    "                    }"
+    "                ]"
+    "            }"
+    "        ]"
+    "    }"
+    "}";
+
 static const char *matched_request =
     "{"
     "    \"format_version\": 1,"
@@ -269,6 +311,49 @@ static int test_marking_successful_result_as_failure_clears_plan(void)
     return 1;
 }
 
+static int test_match_conditions_require_versioned_descriptor(void)
+{
+    jutrans_firewall *firewall;
+    jutrans_result *error;
+    jutrans_firewall_match_conditions conditions;
+    const char *unchanged = "unchanged";
+
+    error = NULL;
+    firewall = jutrans_firewall_parse(
+        minimal_configuration,
+        strlen(minimal_configuration),
+        &error);
+    CHECK(firewall != NULL);
+    CHECK(error == NULL);
+
+    memset(&conditions, 0, sizeof(conditions));
+    conditions.abi_version = JUTRANS_ABI_VERSION;
+    conditions.struct_size = sizeof(conditions);
+    CHECK(jutrans_firewall_term_get_matches(firewall, 0, &conditions));
+    CHECK(conditions.abi_version == JUTRANS_ABI_VERSION);
+    CHECK(conditions.struct_size == sizeof(conditions));
+    CHECK(conditions.source_address == NULL);
+    CHECK(conditions.destination_address == NULL);
+    CHECK(conditions.protocol == NULL);
+    CHECK(conditions.source_port == 0);
+    CHECK(conditions.destination_port == 0);
+
+    conditions.abi_version = JUTRANS_ABI_VERSION + 1;
+    conditions.source_address = unchanged;
+    CHECK(!jutrans_firewall_term_get_matches(firewall, 0, &conditions));
+    CHECK(conditions.source_address == unchanged);
+
+    conditions.abi_version = JUTRANS_ABI_VERSION;
+    conditions.struct_size = sizeof(conditions) - 1;
+    CHECK(!jutrans_firewall_term_get_matches(firewall, 0, &conditions));
+    CHECK(conditions.abi_version == JUTRANS_ABI_VERSION);
+    CHECK(conditions.struct_size == sizeof(conditions) - 1);
+    CHECK(conditions.source_address == unchanged);
+
+    jutrans_firewall_destroy(firewall);
+    return 1;
+}
+
 static int test_failure_result_rejects_attaching_plan(void)
 {
     jutrans_result *result;
@@ -297,6 +382,7 @@ int main(void)
     passed = test_accept_term_matches_render_in_fixed_order() && passed;
     passed = test_successful_results_own_independent_plans() && passed;
     passed = test_marking_successful_result_as_failure_clears_plan() && passed;
+    passed = test_match_conditions_require_versioned_descriptor() && passed;
     passed = test_failure_result_rejects_attaching_plan() && passed;
 
     return passed ? 0 : 1;

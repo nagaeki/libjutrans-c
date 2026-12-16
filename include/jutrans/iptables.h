@@ -205,6 +205,10 @@ static int jutrans_iptables_render_restore(
         return 0;
     }
 
+    memset(&conditions, 0, sizeof(conditions));
+    conditions.abi_version = JUTRANS_ABI_VERSION;
+    conditions.struct_size = sizeof(conditions);
+
     if (!jutrans_iptables_buffer_append(buffer, "*filter\n:JUTRANS-") ||
         !jutrans_iptables_buffer_append(buffer, filter_name) ||
         !jutrans_iptables_buffer_append(buffer, " - [0:0]\n")) {
