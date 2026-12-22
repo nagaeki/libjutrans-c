@@ -97,6 +97,14 @@ static const juconf_value *jutrans_config_value_at(
 {
     const juconf_value *value;
 
+    if (tree == NULL || path == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "Configuration tree and path must not be null",
+            NULL);
+        return NULL;
+    }
     value = juconf_tree_get(tree, path, NULL);
     if (value == NULL || juconf_value_type(value) != expected_type) {
         jutrans_config_report(
@@ -143,6 +151,25 @@ JUTRANS_API juconf_path *jutrans_config_append_path(
     juconf_path *path;
     size_t index;
 
+    if (error != NULL) {
+        *error = NULL;
+    }
+    if (parent == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "Configuration path parent is null",
+            NULL);
+        return NULL;
+    }
+    if (segment == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "Configuration path segment is null",
+            NULL);
+        return NULL;
+    }
     count = juconf_path_segment_count(parent);
     if (count == (size_t)-1 ||
         count + 1 > (size_t)-1 / sizeof(*segments)) {
@@ -193,6 +220,17 @@ JUTRANS_API int jutrans_config_read_string(
 {
     const juconf_value *scalar;
 
+    if (error != NULL) {
+        *error = NULL;
+    }
+    if (value == NULL || length == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "Configuration string output is null",
+            NULL);
+        return 0;
+    }
     scalar = jutrans_config_value_at(
         tree,
         path,
@@ -202,7 +240,7 @@ JUTRANS_API int jutrans_config_read_string(
         return 0;
     }
     *value = juconf_value_as_string(scalar, length);
-    if (*value == NULL || length == NULL) {
+    if (*value == NULL) {
         jutrans_config_report(
             error,
             JUTRANS_STATUS_INTERNAL_ERROR,
@@ -221,6 +259,17 @@ JUTRANS_API int jutrans_config_read_bool(
 {
     const juconf_value *scalar;
 
+    if (error != NULL) {
+        *error = NULL;
+    }
+    if (value == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "Configuration boolean output is null",
+            NULL);
+        return 0;
+    }
     scalar = jutrans_config_value_at(
         tree,
         path,
@@ -241,6 +290,17 @@ JUTRANS_API int jutrans_config_read_int64(
 {
     const juconf_value *scalar;
 
+    if (error != NULL) {
+        *error = NULL;
+    }
+    if (value == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "Configuration integer output is null",
+            NULL);
+        return 0;
+    }
     scalar = jutrans_config_value_at(
         tree,
         path,

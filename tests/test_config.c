@@ -426,6 +426,222 @@ static int test_config_helpers_access_validated_values(void)
     return 1;
 }
 
+static int config_error_matches_status(
+    jutrans_result *error,
+    jutrans_status expected_status)
+{
+    int matched = error != NULL &&
+        jutrans_result_get_status(error) == expected_status &&
+        jutrans_result_get_path(error) == NULL;
+
+    jutrans_result_destroy(error);
+    return matched;
+}
+
+static int test_config_helpers_enforce_error_contract(void)
+{
+    static const char *json =
+        "{"
+        "\"service\":{\"host\":\"edge\",\"port\":8443,\"enabled\":true},"
+        "\"plugins\":[{\"name\":\"first\",\"priority\":10,\"mode\":\"tcp\"}]"
+        "}";
+    juconf_tree *tree;
+    juconf_path *root_path;
+    juconf_path *service_path;
+    juconf_path *host_path;
+    juconf_path *enabled_path;
+    juconf_path *plugins_path;
+    juconf_path *first_path;
+    juconf_path *priority_path;
+    const char *string_value;
+    size_t string_length;
+    int64_t integer_value;
+    int boolean_value;
+    jutrans_result *error;
+    jutrans_result *stale;
+
+    error = NULL;
+    tree = jutrans_config_parse(
+        &config_test_schema,
+        json,
+        strlen(json),
+        &error);
+    CHECK(tree != NULL);
+    CHECK(error == NULL);
+    root_path = juconf_path_create("", 0, NULL);
+    CHECK(root_path != NULL);
+
+    stale = jutrans_result_create(
+        JUTRANS_STATUS_INVALID_CONFIGURATION,
+        "stale error");
+    CHECK(stale != NULL);
+    error = stale;
+    service_path = jutrans_config_append_path(
+        root_path,
+        "service",
+        &error);
+    CHECK(service_path != NULL);
+    CHECK(error == NULL);
+    jutrans_result_destroy(stale);
+
+    host_path = jutrans_config_append_path(service_path, "host", &error);
+    CHECK(host_path != NULL);
+    CHECK(error == NULL);
+    enabled_path = jutrans_config_append_path(
+        service_path,
+        "enabled",
+        &error);
+    CHECK(enabled_path != NULL);
+    CHECK(error == NULL);
+    plugins_path = jutrans_config_append_path(
+        root_path,
+        "plugins",
+        &error);
+    CHECK(plugins_path != NULL);
+    CHECK(error == NULL);
+    first_path = jutrans_config_append_path(
+        plugins_path,
+        "first",
+        &error);
+    CHECK(first_path != NULL);
+    CHECK(error == NULL);
+    priority_path = jutrans_config_append_path(
+        first_path,
+        "priority",
+        &error);
+    CHECK(priority_path != NULL);
+    CHECK(error == NULL);
+
+    stale = jutrans_result_create(
+        JUTRANS_STATUS_INVALID_CONFIGURATION,
+        "stale error");
+    CHECK(stale != NULL);
+    error = stale;
+    CHECK(jutrans_config_read_string(
+        tree,
+        host_path,
+        &string_value,
+        &string_length,
+        &error));
+    CHECK(error == NULL);
+    CHECK(strcmp(string_value, "edge") == 0);
+    CHECK(string_length == 4);
+    jutrans_result_destroy(stale);
+
+    stale = jutrans_result_create(
+        JUTRANS_STATUS_INVALID_CONFIGURATION,
+        "stale error");
+    CHECK(stale != NULL);
+    error = stale;
+    CHECK(jutrans_config_read_bool(
+        tree,
+        enabled_path,
+        &boolean_value,
+        &error));
+    CHECK(error == NULL);
+    CHECK(boolean_value == 1);
+    jutrans_result_destroy(stale);
+
+    stale = jutrans_result_create(
+        JUTRANS_STATUS_INVALID_CONFIGURATION,
+        "stale error");
+    CHECK(stale != NULL);
+    error = stale;
+    CHECK(jutrans_config_read_int64(
+        tree,
+        priority_path,
+        &integer_value,
+        &error));
+    CHECK(error == NULL);
+    CHECK(integer_value == 10);
+    jutrans_result_destroy(stale);
+
+    error = NULL;
+    CHECK(jutrans_config_append_path(NULL, "service", &error) == NULL);
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(jutrans_config_append_path(root_path, NULL, &error) == NULL);
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(!jutrans_config_read_string(
+        NULL,
+        host_path,
+        &string_value,
+        &string_length,
+        &error));
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(!jutrans_config_read_bool(
+        tree,
+        NULL,
+        &boolean_value,
+        &error));
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(!jutrans_config_read_string(
+        tree,
+        host_path,
+        NULL,
+        &string_length,
+        &error));
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(!jutrans_config_read_string(
+        tree,
+        host_path,
+        &string_value,
+        NULL,
+        &error));
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(!jutrans_config_read_bool(
+        tree,
+        enabled_path,
+        NULL,
+        &error));
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    error = NULL;
+    CHECK(!jutrans_config_read_int64(
+        tree,
+        priority_path,
+        NULL,
+        &error));
+    CHECK(config_error_matches_status(
+        error,
+        JUTRANS_STATUS_INVALID_ARGUMENT));
+
+    juconf_path_destroy(priority_path);
+    juconf_path_destroy(first_path);
+    juconf_path_destroy(plugins_path);
+    juconf_path_destroy(enabled_path);
+    juconf_path_destroy(host_path);
+    juconf_path_destroy(service_path);
+    juconf_path_destroy(root_path);
+    juconf_tree_destroy(tree);
+    return 1;
+}
+
 static int test_config_parse_maps_invalid_inputs_and_paths(void)
 {
     static const char invalid_utf8[] =
@@ -572,6 +788,7 @@ int main(void)
     passed = test_config_parse_rejects_duplicate_json_keys() && passed;
     passed = test_config_parse_navigates_typed_tree() && passed;
     passed = test_config_helpers_access_validated_values() && passed;
+    passed = test_config_helpers_enforce_error_contract() && passed;
     passed = test_config_parse_maps_invalid_inputs_and_paths() && passed;
     passed = test_shared_juconf_results_map_to_jutrans() && passed;
 
