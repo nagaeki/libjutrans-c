@@ -114,99 +114,16 @@ static const juconf_schema_desc jutrans_request_json_document_schema = {
     .root = &jutrans_request_json_document_desc
 };
 
-static int jutrans_request_validate_json_document(
-    const char *json,
-    size_t length,
-    jutrans_result **error)
-{
-    juconf_result *shared_error;
-    juconf_status status;
-    juconf_tree *tree;
-    jutrans_result *mapped;
-
-    if (error != NULL) {
-        *error = NULL;
-    }
-    shared_error = NULL;
-    tree = juconf_tree_from_json(
-        &jutrans_request_json_document_schema,
-        json,
-        length,
-        &shared_error);
-    if (tree != NULL) {
-        juconf_tree_destroy(tree);
-        juconf_result_destroy(shared_error);
-        return 1;
-    }
-    if (shared_error == NULL) {
-        jutrans_request_report(
-            error,
-            JUTRANS_STATUS_INTERNAL_ERROR,
-            "Unable to validate JSON input",
-            NULL);
-        return 0;
-    }
-
-    status = juconf_result_status(shared_error);
-    if (status != JUCONF_STATUS_INVALID_ARGUMENT &&
-        status != JUCONF_STATUS_INVALID_JSON &&
-        status != JUCONF_STATUS_INTERNAL_ERROR) {
-        juconf_result_destroy(shared_error);
-        return 1;
-    }
-
-    mapped = jutrans_result_from_juconf(shared_error);
-    juconf_result_destroy(shared_error);
-    if (error != NULL) {
-        *error = mapped;
-    } else {
-        jutrans_result_destroy(mapped);
-    }
-    return 0;
-}
-
-JUTRANS_API jutrans_request *jutrans_request_parse(
+static struct json_object *jutrans_request_parse_json_document(
     const char *json,
     size_t length,
     jutrans_result **error)
 {
     struct json_tokener *tokener;
     struct json_object *root;
-    struct json_object *format_version_object;
-    struct json_object *target_object;
-    struct json_object *configuration_object;
-    struct json_object_iter iter;
     enum json_tokener_error tokener_error;
     size_t parse_end;
     size_t index;
-    const char *target;
-    const char *serialized_configuration;
-    int target_length;
-    int64_t format_version;
-    jutrans_request *request;
-
-    if (error != NULL) {
-        *error = NULL;
-    }
-    if (json == NULL) {
-        jutrans_request_report(
-            error,
-            JUTRANS_STATUS_INVALID_ARGUMENT,
-            "JSON input is null",
-            NULL);
-        return NULL;
-    }
-    if (length == 0 || length > (size_t)INT_MAX) {
-        jutrans_request_report(
-            error,
-            JUTRANS_STATUS_INVALID_JSON,
-            "JSON input is empty or too large",
-            NULL);
-        return NULL;
-    }
-    if (!jutrans_request_validate_json_document(json, length, error)) {
-        return NULL;
-    }
 
     tokener = json_tokener_new();
     if (tokener == NULL) {
@@ -246,6 +163,118 @@ JUTRANS_API jutrans_request *jutrans_request_parse(
                 NULL);
             return NULL;
         }
+    }
+    return root;
+}
+
+static int jutrans_request_validate_json_document(
+    const char *json,
+    size_t length,
+    const struct json_object *root,
+    jutrans_result **error)
+{
+    juconf_result *shared_error;
+    juconf_status status;
+    juconf_tree *tree;
+    jutrans_result *mapped;
+
+    if (error != NULL) {
+        *error = NULL;
+    }
+    shared_error = NULL;
+    tree = juconf_tree_from_json(
+        &jutrans_request_json_document_schema,
+        json,
+        length,
+        &shared_error);
+    if (tree != NULL) {
+        juconf_tree_destroy(tree);
+        juconf_result_destroy(shared_error);
+        return 1;
+    }
+    if (shared_error == NULL) {
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to validate JSON input",
+            NULL);
+        return 0;
+    }
+
+    status = juconf_result_status(shared_error);
+    if (status == JUCONF_STATUS_INVALID_VALUE &&
+        json_object_is_type(root, json_type_object)) {
+        juconf_result_destroy(shared_error);
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INVALID_JSON,
+            "JSON input contains an embedded-NUL object key",
+            NULL);
+        return 0;
+    }
+    if (status != JUCONF_STATUS_INVALID_ARGUMENT &&
+        status != JUCONF_STATUS_INVALID_JSON &&
+        status != JUCONF_STATUS_INTERNAL_ERROR) {
+        juconf_result_destroy(shared_error);
+        return 1;
+    }
+
+    mapped = jutrans_result_from_juconf(shared_error);
+    juconf_result_destroy(shared_error);
+    if (error != NULL) {
+        *error = mapped;
+    } else {
+        jutrans_result_destroy(mapped);
+    }
+    return 0;
+}
+
+JUTRANS_API jutrans_request *jutrans_request_parse(
+    const char *json,
+    size_t length,
+    jutrans_result **error)
+{
+    struct json_object *root;
+    struct json_object *format_version_object;
+    struct json_object *target_object;
+    struct json_object *configuration_object;
+    struct json_object_iter iter;
+    const char *target;
+    const char *serialized_configuration;
+    int target_length;
+    int64_t format_version;
+    jutrans_request *request;
+
+    if (error != NULL) {
+        *error = NULL;
+    }
+    if (json == NULL) {
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "JSON input is null",
+            NULL);
+        return NULL;
+    }
+    if (length == 0 || length > (size_t)INT_MAX) {
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INVALID_JSON,
+            "JSON input is empty or too large",
+            NULL);
+        return NULL;
+    }
+    root = jutrans_request_parse_json_document(json, length, error);
+    if (root == NULL) {
+        return NULL;
+    }
+    if (!jutrans_request_validate_json_document(
+            json,
+            length,
+            root,
+            error)) {
+        json_object_put(root);
+        return NULL;
     }
 
     if (!json_object_is_type(root, json_type_object)) {

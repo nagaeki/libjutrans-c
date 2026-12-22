@@ -130,6 +130,24 @@ static int test_translation_request_rejects_duplicate_json_keys(void)
     return 1;
 }
 
+static int test_translation_request_rejects_nul_suffixed_target_key(void)
+{
+    static const char *request =
+        "{"
+        "\"format_version\":1,"
+        "\"target\\u0000evil\":\"iptables\","
+        "\"configuration\":{}"
+        "}";
+    jutrans_result *result;
+
+    result = jutrans_translate_request(request, strlen(request));
+    CHECK(result != NULL);
+    CHECK(jutrans_result_get_status(result) == JUTRANS_STATUS_INVALID_JSON);
+    CHECK(jutrans_result_get_plan(result) == NULL);
+    jutrans_result_destroy(result);
+    return 1;
+}
+
 int main(void)
 {
     int passed = 1;
@@ -138,6 +156,8 @@ int main(void)
     passed = test_successful_results_own_independent_plans() && passed;
     passed =
         test_translation_request_rejects_duplicate_json_keys() && passed;
+    passed =
+        test_translation_request_rejects_nul_suffixed_target_key() && passed;
 
     return passed ? 0 : 1;
 }
