@@ -12,7 +12,6 @@ extern "C" {
 
 typedef struct jutrans_firewall_match_conditions {
     uint32_t abi_version;
-    size_t struct_size;
     const char *source_address;
     const char *destination_address;
     const char *protocol;
@@ -21,8 +20,8 @@ typedef struct jutrans_firewall_match_conditions {
 } jutrans_firewall_match_conditions;
 
 /*
- * The caller initializes abi_version to JUTRANS_ABI_VERSION and struct_size to
- * sizeof(*conditions) before passing the descriptor.
+ * The caller initializes abi_version to JUTRANS_ABI_VERSION before passing the
+ * descriptor.
  */
 JUTRANS_API int jutrans_firewall_term_get_matches(
     const jutrans_firewall *firewall,
@@ -375,7 +374,6 @@ JUTRANS_API int jutrans_firewall_term_get_matches(
 
     if (conditions == NULL ||
         conditions->abi_version != JUTRANS_ABI_VERSION ||
-        conditions->struct_size < sizeof(*conditions) ||
         firewall == NULL ||
         index >= firewall->term_count) {
         return 0;

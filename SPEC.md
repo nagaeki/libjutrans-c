@@ -294,8 +294,7 @@ typedef enum jutrans_status {
 
 Status meanings:
 
-- `INVALID_ARGUMENT`: null pointer, invalid ABI version, or incompatible
-  descriptor size.
+- `INVALID_ARGUMENT`: null pointer or invalid ABI version.
 - `INVALID_JSON`: malformed JSON, duplicate keys, invalid UTF-8, or trailing
   content.
 - `INVALID_REQUEST`: request root is not an object, a required root field is
@@ -508,7 +507,7 @@ firewall-only Consumer can compile `result`, `plan`, `config`, `request`,
 - Declaration-only headers never include `json-c` or expose `json-c` types.
 - Public handles such as requests, plans, results, configuration trees, and
   firewall models are opaque.
-- Public descriptors are versioned with `abi_version` and `struct_size`.
+- Public descriptors are versioned with `abi_version`.
 - Public enum values are explicitly assigned and append-only.
 - ABI version is exposed as `JUTRANS_ABI_VERSION` with value `1`.
 - Library-owned memory is released by the matching public release function.

@@ -33,10 +33,8 @@ static int test_firewall_exposes_public_policy_model(void)
 
     memset(&conditions, 0, sizeof(conditions));
     conditions.abi_version = JUTRANS_ABI_VERSION;
-    conditions.struct_size = sizeof(conditions);
     CHECK(jutrans_firewall_term_get_matches(firewall, 0, &conditions));
     CHECK(conditions.abi_version == JUTRANS_ABI_VERSION);
-    CHECK(conditions.struct_size == sizeof(conditions));
     CHECK(conditions.source_address == NULL);
     CHECK(conditions.destination_address == NULL);
     CHECK(conditions.protocol == NULL);
@@ -46,13 +44,6 @@ static int test_firewall_exposes_public_policy_model(void)
     conditions.abi_version = JUTRANS_ABI_VERSION + 1;
     conditions.source_address = unchanged;
     CHECK(!jutrans_firewall_term_get_matches(firewall, 0, &conditions));
-    CHECK(conditions.source_address == unchanged);
-
-    conditions.abi_version = JUTRANS_ABI_VERSION;
-    conditions.struct_size = sizeof(conditions) - 1;
-    CHECK(!jutrans_firewall_term_get_matches(firewall, 0, &conditions));
-    CHECK(conditions.abi_version == JUTRANS_ABI_VERSION);
-    CHECK(conditions.struct_size == sizeof(conditions) - 1);
     CHECK(conditions.source_address == unchanged);
 
     jutrans_firewall_destroy(firewall);
