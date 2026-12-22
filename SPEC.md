@@ -9,6 +9,7 @@
 - Package version: 0.1.0
 - JSON request format version: 1
 - Public C ABI version: 1
+- Shared Configuration dependency: `libjuconf-c`, public through read-only headers
 - JSON implementation dependency: `json-c`, private to implementation blocks
 
 This document defines the intended 0.1.0 behavior and is the normative source
@@ -308,14 +309,18 @@ Status meanings:
   but unsupported feature.
 - `INTERNAL_ERROR`: allocation or unexpected implementation failure.
 
-Configuration paths use dot notation and zero-based list indices, for example:
+Configuration paths are the normalized paths produced by `libjuconf-c`. They
+use slash-separated segments, with each ordered named-list item represented by
+its identity value:
 
 ```text
-configuration.firewall.family.inet.filter[0].term[1].from.destination-port
+/firewall/family/inet/filter/edge-in/term/allow-https/from/destination-port
 ```
 
-There are no warnings in 0.1.0. Unsupported or uncertain input never produces a
-partial Translation Plan.
+Shared decoding and validation paths are preserved verbatim in `jutrans_result`.
+Firewall-specific failures use the same normalized form. There are no warnings
+in 0.1.0. Unsupported or uncertain input never produces a partial Translation
+Plan.
 
 ### Plan
 
@@ -356,9 +361,9 @@ implementation macro or by the aggregate `JUTRANS_IMPLEMENTATION` macro.
 | Header | Responsibility | Depends on |
 | --- | --- | --- |
 | `<jutrans/plan.h>` | Translation Plan, plan items, command accessors, disposal | Standard C only |
-| `<jutrans/result.h>` | Statuses, diagnostics, optional plan ownership | `plan` |
-| `<jutrans/config.h>` | Shared Configuration Schema and read-only Configuration Tree | `result` |
-| `<jutrans/request.h>` | Versioned request envelope parsing and access | `result` |
+| `<jutrans/result.h>` | Statuses, diagnostics, optional plan ownership, `libjuconf` result mapping | `plan`, `juconf` result |
+| `<jutrans/config.h>` | Schema-driven parse adapter over the shared read-only Configuration Tree | `result`, `juconf` read-only core |
+| `<jutrans/request.h>` | Versioned request envelope parsing and access | `result`, `juconf` strict JSON decoder |
 | `<jutrans/firewall.h>` | Firewall profile validation and read-only firewall model | `config`, `result` |
 | `<jutrans/iptables.h>` | iptables Translation Plan generation | `request`, `firewall`, `plan`, `result` |
 | `<jutrans/jutrans.h>` | Umbrella include and target-neutral dispatcher | All 0.1.0 modules |
@@ -370,37 +375,44 @@ through its public release function.
 
 ### Configuration Module
 
-`<jutrans/config.h>` mirrors the reusable tree ideas from `libjushell-c` in a
-strictly read-only form:
+`libjuconf-c` owns the reusable Configuration Schema descriptors, strict JSON
+decoding, typed values, normalized paths, read-only Configuration Tree
+navigation, and schema validation. It supports object, map, ordered named list,
+and leaf nodes plus string, signed integer, unsigned integer, boolean, and enum
+leaves. List order is preserved, and identity values are unique.
 
-- versioned schema descriptors start with `abi_version` and `struct_size`;
-- node forms are object, map, ordered named list, and leaf;
-- leaf types are string, signed 64-bit integer, unsigned 64-bit integer,
-  boolean, and enum;
-- list identities are required string or enum leaves named by the schema;
-- list order is preserved and identity values are unique;
-- required descendants, unknown fields, wrong shapes, and wrong types are
-  rejected with a configuration path;
-- trees expose read-only navigation and scalar accessors;
-- no editing, cloning, serialization, persistence, or lock operations exist.
+`<jutrans/config.h>` re-exports the read-only `libjuconf-c` result, schema,
+tree, and validation declarations. It does not include the optional edit module
+or expose mutation, serialization, persistence, or locking operations. Its
+`jutrans_config_parse()` adapter strictly decodes and fully validates JSON
+against a schema, maps shared failures into `jutrans_result`, and preserves
+their paths.
 
-The firewall module defines a private schema instance through these public
-descriptors. Future routing modules do the same without depending on firewall.
+The firewall module defines a private Basic Firewall Profile schema through
+these public descriptors. The shared decoder and validator enforce required
+descendants, unknown fields, shapes, storage types, cardinality, and unique
+list identities. Firewall-specific semantic and cross-field checks remain in
+`libjutrans-c`. Future routing modules will define their own private schemas
+without depending on firewall.
 
 ### Request Module
 
 `<jutrans/request.h>` parses the root envelope, validates its exact keys and
 types, retains the Target string, and retains the `configuration` object as
-owned JSON bytes for the selected capability module. It exposes no `json-c`
-objects publicly.
+owned JSON bytes for the selected capability module. Strict JSON syntax, UTF-8,
+trailing-content, and duplicate-key checks use the shared `libjuconf-c` strict
+decoder. The module exposes no `json-c` objects publicly.
 
 ### Firewall Module
 
-`<jutrans/firewall.h>` parses configuration through the public `config` module
-and produces an opaque validated firewall model. Public read-only accessors
-expose the Filter name, attached interface name, and ordered Term data,
-including each Match Condition and Terminal Action. The model contains no
-iptables-specific concepts.
+`<jutrans/firewall.h>` defines its private Basic Firewall Profile schema
+through public `libjuconf-c` descriptors and parses configuration through the
+public `config` module. Domain checks such as IPv4 CIDR syntax, port bounds,
+protocol-dependent ports, attachment references, names, units, and terminal
+action semantics remain in the firewall layer. It produces an opaque validated
+firewall model whose public read-only accessors expose the Filter name,
+attached interface name, and ordered Term data, including each Match Condition
+and Terminal Action. The model contains no iptables-specific concepts.
 
 ### iptables Module
 
@@ -546,18 +558,24 @@ The implementation will use CMake 3.16+ and strict C99 with compiler extensions
 disabled.
 
 - Package and project name: `libjutrans-c`, version `0.1.0`.
-- Private dependency: `json-c`.
+- Submodule and public dependency: `libjuconf-c` at `external/libjuconf-c`.
+  Set `JUTRANS_USE_BUNDLED_LIBJUCONF=OFF` to consume an installed `juconf-c`
+  package instead.
+- Private dependency: `json-c`, owned behind `libjuconf-c` and private request
+  implementation blocks.
 - Normal build: `libjutrans` shared library, SOVERSION `1`.
 - Optional `JUTRANS_BUILD_STATIC=ON`: `libjutrans.a` from the same object code.
 - CMake package: `jutrans-c`, targets `jutrans::jutrans` and optional
-  `jutrans::jutrans_static`.
-- pkg-config module: `libjutrans-c`.
+  `jutrans::jutrans_static`, with a `find_dependency` on `juconf-c`.
+- pkg-config module: `libjutrans-c`, requiring `libjuconf-c` and keeping
+  `json-c` private.
 - Source tree: one aggregate implementation unit,
   `src/jutrans_impl.c`, defining `JUTRANS_IMPLEMENTATION`.
 - Installed headers: the seven public headers under `<jutrans/...>`.
-- Declaration-only installed headers do not require `json-c` headers.
+- Declaration-only installed headers do not include or expose `json-c`,
+  `libjuconf-c`'s edit module, or the optional Junos layer.
 - Header-only Consumers enable selected implementation macros and provide
-  `json-c` themselves.
+  `json-c` and the `libjuconf` read-only library themselves.
 - Separate compiled capability libraries for routing/firewall are deferred
   until routing exists and a concrete packaging need requires them.
 
@@ -570,6 +588,8 @@ Implementation tests will use public interfaces only.
 - Accept the complete valid request and a minimal valid request.
 - Reject malformed JSON, trailing content, invalid UTF-8, duplicate keys, and
   empty input.
+- Exercise the shared `libjuconf-c` conformance tests for schema descriptors,
+  strict decoding, typed navigation, diagnostics, and invalid inputs.
 - Reject missing, extra, mistyped, or unsupported root fields and version
   values.
 - Reject unknown Targets and accept exact `"iptables"`.
@@ -601,7 +621,8 @@ Implementation tests will use public interfaces only.
 ### Build and Packaging
 
 - Compile every declaration-only header independently as strict C99.
-- Verify public declarations do not include or expose `json-c`.
+- Verify public declarations do not include or expose `json-c`, mutation,
+  serialization, or the optional Junos layer.
 - Compile each selected implementation macro closure and the aggregate header.
 - Test shared and optional static install consumers through CMake and
   pkg-config.

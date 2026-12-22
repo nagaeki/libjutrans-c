@@ -7,5 +7,6 @@ Name: libjutrans-c
 Description: Translate Junos-style configuration into structured plans
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -ljutrans
+Requires: libjuconf-c
 Requires.private: json-c
 Cflags: -I${includedir}

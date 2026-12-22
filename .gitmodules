@@ -1,0 +1,3 @@
+[submodule "external/libjuconf-c"]
+	path = external/libjuconf-c
+	url = https://github.com/nagaeki/libjuconf-c.git

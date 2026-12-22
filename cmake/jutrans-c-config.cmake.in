@@ -2,8 +2,12 @@
 
 include(CMakeFindDependencyMacro)
 
-if(@JUTRANS_PACKAGE_NEEDS_JSON_C_CONFIG@)
-    find_dependency(json-c CONFIG)
+find_dependency(juconf-c 0.1 CONFIG)
+
+if(@JUTRANS_BUILD_STATIC@)
+    if(NOT TARGET json-c::json-c)
+        find_dependency(json-c CONFIG)
+    endif()
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/jutrans-targets.cmake")

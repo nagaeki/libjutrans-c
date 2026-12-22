@@ -16,6 +16,15 @@ if(NOT JUTRANS_CONSUMER_SOURCE)
 endif()
 
 add_executable(jutrans_consumer "${JUTRANS_CONSUMER_SOURCE}")
+if(DEFINED JUTRANS_DECLARATION_ONLY_OVERRIDES AND
+   NOT JUTRANS_DECLARATION_ONLY_OVERRIDES STREQUAL "")
+    target_include_directories(
+        jutrans_consumer
+        BEFORE
+        PRIVATE
+            "${JUTRANS_DECLARATION_ONLY_OVERRIDES}"
+    )
+endif()
 target_link_libraries(
     jutrans_consumer
     PRIVATE

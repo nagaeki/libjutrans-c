@@ -14,15 +14,22 @@ The 0.1.0 contract and architecture are documented here, in
 [`SPEC.md`](SPEC.md), and in [`docs/adr/`](docs/adr/). The repository currently
 implements the accept-only firewall translation tracer bullet: a minimal valid
 Translation Request targets iptables and produces an owned Translation Plan
-with one `iptables-restore --noflush` Command.
+with one `iptables-restore --noflush` Command. Configuration decoding,
+schemas, typed values, paths, and read-only tree navigation come from the
+shared `libjuconf-c` library, vendored as the `external/libjuconf-c` submodule.
 
 ## Building and testing
 
 ```text
+git submodule update --init --recursive
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+The bundled `libjuconf-c` submodule is built by default. Set
+`-DJUTRANS_USE_BUNDLED_LIBJUCONF=OFF` to consume an installed `juconf-c`
+package instead.
 
 ## Planned 0.1.0 scope
 
@@ -36,6 +43,9 @@ ctest --test-dir build --output-on-failure
   into `INPUT` and `FORWARD`.
 - Reject unknown, malformed, or unsupported input instead of producing a
   partial Translation Plan.
+- Share strict JSON decoding, Configuration Schema descriptors, typed values,
+  paths, read-only Configuration Tree navigation, and schema validation with
+  `libjuconf-c`.
 - Keep firewall and future routing modules independently selectable through
   separate public headers and guarded implementations.
 
@@ -118,7 +128,7 @@ library never invokes `iptables-restore`.
 | --- | --- |
 | `plan` | Ordered Translation Plan and typed command items |
 | `result` | Statuses, diagnostics, optional plan ownership, and disposal |
-| `config` | Shared read-only Configuration Schema and Configuration Tree |
+| `config` | Shared `libjuconf-c` read-only Configuration Tree and schema-driven parse adapter |
 | `request` | Versioned request envelope parsing and ownership |
 | `firewall` | Firewall profile validation and read-only firewall model |
 | `iptables` | Firewall model to iptables Translation Plan |

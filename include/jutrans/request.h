@@ -35,7 +35,8 @@ JUTRANS_API void jutrans_request_destroy(jutrans_request *request);
 #define JUTRANS_REQUEST_IMPLEMENTATION_INCLUDED
 
 #include <json-c/json.h>
-#include <jutrans/internal/json.h>
+#include <juconf/schema.h>
+#include <juconf/tree.h>
 
 #include <limits.h>
 #include <stdlib.h>
@@ -95,6 +96,75 @@ static void jutrans_request_report(
     }
 }
 
+/*
+ * The shared decoder checks JSON syntax, UTF-8, trailing content, and duplicate
+ * object keys before schema restoration. A schema with no declared children is
+ * therefore sufficient to validate the JSON document itself without making the
+ * request envelope depend on a target-specific configuration schema.
+ */
+static const juconf_node_desc jutrans_request_json_document_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "root",
+    .kind = JUCONF_NODE_OBJECT
+};
+static const juconf_schema_desc jutrans_request_json_document_schema = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .identifier = "jutrans.request-json-document",
+    .configuration_schema_version = 1,
+    .root = &jutrans_request_json_document_desc
+};
+
+static int jutrans_request_validate_json_document(
+    const char *json,
+    size_t length,
+    jutrans_result **error)
+{
+    juconf_result *shared_error;
+    juconf_status status;
+    juconf_tree *tree;
+    jutrans_result *mapped;
+
+    if (error != NULL) {
+        *error = NULL;
+    }
+    shared_error = NULL;
+    tree = juconf_tree_from_json(
+        &jutrans_request_json_document_schema,
+        json,
+        length,
+        &shared_error);
+    if (tree != NULL) {
+        juconf_tree_destroy(tree);
+        juconf_result_destroy(shared_error);
+        return 1;
+    }
+    if (shared_error == NULL) {
+        jutrans_request_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to validate JSON input",
+            NULL);
+        return 0;
+    }
+
+    status = juconf_result_status(shared_error);
+    if (status != JUCONF_STATUS_INVALID_ARGUMENT &&
+        status != JUCONF_STATUS_INVALID_JSON &&
+        status != JUCONF_STATUS_INTERNAL_ERROR) {
+        juconf_result_destroy(shared_error);
+        return 1;
+    }
+
+    mapped = jutrans_result_from_juconf(shared_error);
+    juconf_result_destroy(shared_error);
+    if (error != NULL) {
+        *error = mapped;
+    } else {
+        jutrans_result_destroy(mapped);
+    }
+    return 0;
+}
+
 JUTRANS_API jutrans_request *jutrans_request_parse(
     const char *json,
     size_t length,
@@ -107,7 +177,6 @@ JUTRANS_API jutrans_request *jutrans_request_parse(
     struct json_object *configuration_object;
     struct json_object_iter iter;
     enum json_tokener_error tokener_error;
-    jutrans_json_scan_status scan_status;
     size_t parse_end;
     size_t index;
     const char *target;
@@ -133,6 +202,9 @@ JUTRANS_API jutrans_request *jutrans_request_parse(
             JUTRANS_STATUS_INVALID_JSON,
             "JSON input is empty or too large",
             NULL);
+        return NULL;
+    }
+    if (!jutrans_request_validate_json_document(json, length, error)) {
         return NULL;
     }
 
@@ -174,26 +246,6 @@ JUTRANS_API jutrans_request *jutrans_request_parse(
                 NULL);
             return NULL;
         }
-    }
-
-    scan_status = jutrans_json_check_duplicate_object_keys(json, length);
-    if (scan_status == JUTRANS_JSON_SCAN_DUPLICATE) {
-        json_object_put(root);
-        jutrans_request_report(
-            error,
-            JUTRANS_STATUS_INVALID_JSON,
-            "JSON input contains duplicate object keys",
-            NULL);
-        return NULL;
-    }
-    if (scan_status != JUTRANS_JSON_SCAN_OK) {
-        json_object_put(root);
-        jutrans_request_report(
-            error,
-            JUTRANS_STATUS_INTERNAL_ERROR,
-            "Unable to validate JSON object keys",
-            NULL);
-        return NULL;
     }
 
     if (!json_object_is_type(root, json_type_object)) {

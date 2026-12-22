@@ -68,10 +68,12 @@ JUTRANS_API void jutrans_firewall_destroy(jutrans_firewall *firewall);
 
 #include <arpa/inet.h>
 
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define JUTRANS_FIREWALL_COUNT(values) \
+    (sizeof(values) / sizeof((values)[0]))
 
 typedef struct jutrans_firewall_match {
     char source_address[19];
@@ -96,45 +98,387 @@ struct jutrans_firewall {
     size_t term_count;
 };
 
-static const char *const jutrans_firewall_configuration_keys[] = {
-    "firewall",
-    "interfaces"
+static const juconf_node_validation_desc
+    jutrans_firewall_required_validation = {
+        .abi_version = JUCONF_ABI_VERSION,
+        .required = true
+    };
+
+static const juconf_constraint_desc
+    jutrans_firewall_single_filter_constraints[] = {
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MIN_ITEMS,
+            .value.count = 1
+        },
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MAX_ITEMS,
+            .value.count = 1
+        }
+    };
+static const juconf_node_validation_desc
+    jutrans_firewall_single_filter_validation = {
+        .abi_version = JUCONF_ABI_VERSION,
+        .required = true,
+        .constraints = jutrans_firewall_single_filter_constraints,
+        .constraint_count =
+            JUTRANS_FIREWALL_COUNT(jutrans_firewall_single_filter_constraints)
+    };
+static const juconf_constraint_desc
+    jutrans_firewall_terms_constraints[] = {
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MIN_ITEMS,
+            .value.count = 1
+        }
+    };
+static const juconf_node_validation_desc
+    jutrans_firewall_terms_validation = {
+        .abi_version = JUCONF_ABI_VERSION,
+        .required = true,
+        .constraints = jutrans_firewall_terms_constraints,
+        .constraint_count =
+            JUTRANS_FIREWALL_COUNT(jutrans_firewall_terms_constraints)
+    };
+static const juconf_constraint_desc
+    jutrans_firewall_single_interface_constraints[] = {
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MIN_ITEMS,
+            .value.count = 1
+        },
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MAX_ITEMS,
+            .value.count = 1
+        }
+    };
+static const juconf_node_validation_desc
+    jutrans_firewall_single_interface_validation = {
+        .abi_version = JUCONF_ABI_VERSION,
+        .required = true,
+        .constraints = jutrans_firewall_single_interface_constraints,
+        .constraint_count = JUTRANS_FIREWALL_COUNT(
+            jutrans_firewall_single_interface_constraints)
+    };
+static const juconf_constraint_desc
+    jutrans_firewall_single_unit_constraints[] = {
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MIN_ITEMS,
+            .value.count = 1
+        },
+        {
+            .abi_version = JUCONF_ABI_VERSION,
+            .kind = JUCONF_CONSTRAINT_LIST_MAX_ITEMS,
+            .value.count = 1
+        }
+    };
+static const juconf_node_validation_desc
+    jutrans_firewall_single_unit_validation = {
+        .abi_version = JUCONF_ABI_VERSION,
+        .required = true,
+        .constraints = jutrans_firewall_single_unit_constraints,
+        .constraint_count =
+            JUTRANS_FIREWALL_COUNT(jutrans_firewall_single_unit_constraints)
+    };
+
+static const juconf_node_desc jutrans_firewall_source_address_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "source-address",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING
 };
-static const char *const jutrans_firewall_interfaces_keys[] = {
-    "interface"
+static const juconf_node_desc jutrans_firewall_destination_address_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "destination-address",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING
 };
-static const char *const jutrans_firewall_interface_keys[] = {
-    "name",
-    "unit"
+static const juconf_node_desc jutrans_firewall_protocol_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "protocol",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING
 };
-static const char *const jutrans_firewall_unit_keys[] = {
-    "name",
-    "family"
+static const juconf_node_desc jutrans_firewall_source_port_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "source-port",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_INT64
 };
-static const char *const jutrans_firewall_firewall_keys[] = {
-    "family"
+static const juconf_node_desc jutrans_firewall_destination_port_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "destination-port",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_INT64
 };
-static const char *const jutrans_firewall_family_keys[] = {
-    "inet"
+static const juconf_node_desc jutrans_firewall_from_children[] = {
+    jutrans_firewall_source_address_desc,
+    jutrans_firewall_destination_address_desc,
+    jutrans_firewall_protocol_desc,
+    jutrans_firewall_source_port_desc,
+    jutrans_firewall_destination_port_desc
 };
-static const char *const jutrans_firewall_inet_keys[] = {
-    "filter"
-};
-static const char *const jutrans_firewall_filter_keys[] = {
-    "name",
-    "term"
-};
-static const char *const jutrans_firewall_ingress_filter_keys[] = {
-    "input"
-};
-static const char *const jutrans_firewall_term_keys[] = {
-    "name",
-    "from",
-    "then"
+static const juconf_node_desc jutrans_firewall_from_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "from",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_from_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(jutrans_firewall_from_children)
 };
 
-#define JUTRANS_FIREWALL_KEY_COUNT(keys) \
-    (sizeof(keys) / sizeof((keys)[0]))
+static const juconf_node_desc jutrans_firewall_accept_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "accept",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_BOOL
+};
+static const juconf_node_desc jutrans_firewall_discard_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "discard",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_BOOL
+};
+static const juconf_node_desc jutrans_firewall_reject_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "reject",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_BOOL
+};
+static const juconf_node_desc jutrans_firewall_then_children[] = {
+    jutrans_firewall_accept_desc,
+    jutrans_firewall_discard_desc,
+    jutrans_firewall_reject_desc
+};
+static const juconf_node_desc jutrans_firewall_then_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "then",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_then_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(jutrans_firewall_then_children),
+    .validation = &jutrans_firewall_required_validation
+};
+
+static const juconf_node_desc jutrans_firewall_term_name_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "name",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING,
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_term_children[] = {
+    jutrans_firewall_term_name_desc,
+    jutrans_firewall_from_desc,
+    jutrans_firewall_then_desc
+};
+static const juconf_node_desc jutrans_firewall_term_item_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "term",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_term_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(jutrans_firewall_term_children)
+};
+static const juconf_node_desc jutrans_firewall_term_list_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "term",
+    .kind = JUCONF_NODE_LIST,
+    .list_item = &jutrans_firewall_term_item_desc,
+    .identity_leaf = "name",
+    .validation = &jutrans_firewall_terms_validation
+};
+
+static const juconf_node_desc jutrans_firewall_filter_name_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "name",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING,
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_filter_children[] = {
+    jutrans_firewall_filter_name_desc,
+    jutrans_firewall_term_list_desc
+};
+static const juconf_node_desc jutrans_firewall_filter_item_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "filter",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_filter_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(jutrans_firewall_filter_children)
+};
+static const juconf_node_desc jutrans_firewall_filter_list_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "filter",
+    .kind = JUCONF_NODE_LIST,
+    .list_item = &jutrans_firewall_filter_item_desc,
+    .identity_leaf = "name",
+    .validation = &jutrans_firewall_single_filter_validation
+};
+static const juconf_node_desc jutrans_firewall_firewall_inet_children[] = {
+    jutrans_firewall_filter_list_desc
+};
+static const juconf_node_desc jutrans_firewall_firewall_inet_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "inet",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_firewall_inet_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_firewall_inet_children),
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_firewall_family_children[] = {
+    jutrans_firewall_firewall_inet_desc
+};
+static const juconf_node_desc jutrans_firewall_firewall_family_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "family",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_firewall_family_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_firewall_family_children),
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_firewall_children[] = {
+    jutrans_firewall_firewall_family_desc
+};
+static const juconf_node_desc jutrans_firewall_firewall_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "firewall",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_firewall_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_firewall_children),
+    .validation = &jutrans_firewall_required_validation
+};
+
+static const juconf_node_desc jutrans_firewall_input_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "input",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING,
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc
+    jutrans_firewall_ingress_filter_children[] = {
+        jutrans_firewall_input_desc
+    };
+static const juconf_node_desc jutrans_firewall_ingress_filter_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "filter",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_ingress_filter_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(
+        jutrans_firewall_ingress_filter_children),
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_interface_inet_children[] = {
+    jutrans_firewall_ingress_filter_desc
+};
+static const juconf_node_desc jutrans_firewall_interface_inet_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "inet",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_interface_inet_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_interface_inet_children),
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_interface_family_children[] = {
+    jutrans_firewall_interface_inet_desc
+};
+static const juconf_node_desc jutrans_firewall_interface_family_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "family",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_interface_family_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_interface_family_children),
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_unit_name_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "name",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING,
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_unit_children[] = {
+    jutrans_firewall_unit_name_desc,
+    jutrans_firewall_interface_family_desc
+};
+static const juconf_node_desc jutrans_firewall_unit_item_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "unit",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_unit_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(jutrans_firewall_unit_children)
+};
+static const juconf_node_desc jutrans_firewall_unit_list_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "unit",
+    .kind = JUCONF_NODE_LIST,
+    .list_item = &jutrans_firewall_unit_item_desc,
+    .identity_leaf = "name",
+    .validation = &jutrans_firewall_single_unit_validation
+};
+static const juconf_node_desc jutrans_firewall_interface_name_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "name",
+    .kind = JUCONF_NODE_LEAF,
+    .leaf_type = JUCONF_LEAF_STRING,
+    .validation = &jutrans_firewall_required_validation
+};
+static const juconf_node_desc jutrans_firewall_interface_children[] = {
+    jutrans_firewall_interface_name_desc,
+    jutrans_firewall_unit_list_desc
+};
+static const juconf_node_desc jutrans_firewall_interface_item_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "interface",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_interface_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_interface_children)
+};
+static const juconf_node_desc jutrans_firewall_interface_list_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "interface",
+    .kind = JUCONF_NODE_LIST,
+    .list_item = &jutrans_firewall_interface_item_desc,
+    .identity_leaf = "name",
+    .validation = &jutrans_firewall_single_interface_validation
+};
+static const juconf_node_desc jutrans_firewall_interfaces_children[] = {
+    jutrans_firewall_interface_list_desc
+};
+static const juconf_node_desc jutrans_firewall_interfaces_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "interfaces",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_interfaces_children,
+    .child_count =
+        JUTRANS_FIREWALL_COUNT(jutrans_firewall_interfaces_children),
+    .validation = &jutrans_firewall_required_validation
+};
+
+static const juconf_node_desc jutrans_firewall_root_children[] = {
+    jutrans_firewall_firewall_desc,
+    jutrans_firewall_interfaces_desc
+};
+static const juconf_node_desc jutrans_firewall_root_desc = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .name = "root",
+    .kind = JUCONF_NODE_OBJECT,
+    .children = jutrans_firewall_root_children,
+    .child_count = JUTRANS_FIREWALL_COUNT(jutrans_firewall_root_children)
+};
+static const juconf_schema_desc jutrans_firewall_schema = {
+    .abi_version = JUCONF_ABI_VERSION,
+    .identifier = "jutrans.basic-firewall-profile",
+    .configuration_schema_version = 1,
+    .root = &jutrans_firewall_root_desc
+};
 
 static char *jutrans_firewall_copy_string(const char *value)
 {
@@ -144,7 +488,6 @@ static char *jutrans_firewall_copy_string(const char *value)
     if (value == NULL) {
         return NULL;
     }
-
     length = strlen(value);
     copy = (char *)malloc(length + 1);
     if (copy == NULL) {
@@ -175,6 +518,161 @@ static void jutrans_firewall_report(
     } else {
         jutrans_result_destroy(result);
     }
+}
+
+static void jutrans_firewall_report_juconf(
+    jutrans_result **error,
+    const juconf_result *source)
+{
+    jutrans_result *mapped;
+
+    mapped = jutrans_result_from_juconf(source);
+    if (error != NULL) {
+        *error = mapped;
+    } else {
+        jutrans_result_destroy(mapped);
+    }
+}
+
+static juconf_path *jutrans_firewall_append_path(
+    const juconf_path *parent,
+    const char *segment,
+    jutrans_result **error)
+{
+    size_t count;
+    const char **segments;
+    juconf_result *shared_error;
+    juconf_path *path;
+    size_t index;
+
+    count = juconf_path_segment_count(parent);
+    if (count == (size_t)-1 ||
+        count + 1 > (size_t)-1 / sizeof(*segments)) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to allocate configuration path",
+            NULL);
+        return NULL;
+    }
+    segments = (const char **)malloc((count + 1) * sizeof(*segments));
+    if (segments == NULL) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to allocate configuration path",
+            NULL);
+        return NULL;
+    }
+    for (index = 0; index < count; index++) {
+        segments[index] = juconf_path_segment(parent, index);
+    }
+    segments[count] = segment;
+    shared_error = NULL;
+    path = juconf_path_from_segments(segments, count + 1, &shared_error);
+    free(segments);
+    if (path == NULL) {
+        if (shared_error != NULL) {
+            jutrans_firewall_report_juconf(error, shared_error);
+            juconf_result_destroy(shared_error);
+        } else {
+            jutrans_firewall_report(
+                error,
+                JUTRANS_STATUS_INTERNAL_ERROR,
+                "Unable to allocate configuration path",
+                NULL);
+        }
+    }
+    return path;
+}
+
+static const juconf_value *jutrans_firewall_value_at(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    juconf_leaf_type expected_type,
+    jutrans_result **error)
+{
+    const juconf_value *value;
+
+    value = juconf_tree_get(tree, path, NULL);
+    if (value == NULL || juconf_value_type(value) != expected_type) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated configuration tree is inconsistent",
+            juconf_path_text(path));
+        return NULL;
+    }
+    return value;
+}
+
+static int jutrans_firewall_read_string(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const char **value,
+    size_t *length,
+    jutrans_result **error)
+{
+    const juconf_value *scalar;
+
+    scalar = jutrans_firewall_value_at(
+        tree,
+        path,
+        JUCONF_LEAF_STRING,
+        error);
+    if (scalar == NULL) {
+        return 0;
+    }
+    *value = juconf_value_as_string(scalar, length);
+    if (*value == NULL || length == NULL) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated configuration string is unavailable",
+            juconf_path_text(path));
+        return 0;
+    }
+    return 1;
+}
+
+static int jutrans_firewall_read_bool(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    int *value,
+    jutrans_result **error)
+{
+    const juconf_value *scalar;
+
+    scalar = jutrans_firewall_value_at(
+        tree,
+        path,
+        JUCONF_LEAF_BOOL,
+        error);
+    if (scalar == NULL) {
+        return 0;
+    }
+    *value = juconf_value_as_bool(scalar) ? 1 : 0;
+    return 1;
+}
+
+static int jutrans_firewall_read_int64(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    int64_t *value,
+    jutrans_result **error)
+{
+    const juconf_value *scalar;
+
+    scalar = jutrans_firewall_value_at(
+        tree,
+        path,
+        JUCONF_LEAF_INT64,
+        error);
+    if (scalar == NULL) {
+        return 0;
+    }
+    *value = juconf_value_as_int64(scalar);
+    return 1;
 }
 
 static int jutrans_firewall_is_ascii_letter(char value)
@@ -211,179 +709,6 @@ static int jutrans_firewall_valid_name(
             value[index] != '-') {
             return 0;
         }
-    }
-    return 1;
-}
-
-static int jutrans_firewall_string_has_no_nul(
-    const char *value,
-    size_t length)
-{
-    return value != NULL && strlen(value) == length;
-}
-
-static int jutrans_firewall_allowed_key(
-    const char *key,
-    const char *const *allowed,
-    size_t allowed_count)
-{
-    size_t index;
-
-    for (index = 0; index < allowed_count; index++) {
-        if (strcmp(key, allowed[index]) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int jutrans_firewall_check_keys(
-    const jutrans_config_node *object,
-    const char *const *allowed,
-    size_t allowed_count,
-    const char *path,
-    jutrans_result **error)
-{
-    size_t index;
-    const char *key;
-    const jutrans_config_node *value;
-    char full_path[256];
-
-    index = 0;
-    while (jutrans_config_object_get_at(object, index, &key, &value)) {
-        if (!jutrans_firewall_allowed_key(key, allowed, allowed_count)) {
-            if (snprintf(full_path, sizeof(full_path), "%s.%s", path, key) >=
-                (int)sizeof(full_path)) {
-                full_path[sizeof(full_path) - 1] = '\0';
-            }
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
-                "Configuration contains an unknown field",
-                full_path);
-            return 0;
-        }
-        index++;
-    }
-    return 1;
-}
-
-static const jutrans_config_node *jutrans_firewall_check_object(
-    const jutrans_config_node *node,
-    const char *const *allowed,
-    size_t allowed_count,
-    const char *not_object_message,
-    const char *path,
-    jutrans_result **error)
-{
-    if (node == NULL ||
-        jutrans_config_node_get_kind(node) !=
-            JUTRANS_CONFIG_NODE_OBJECT) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            not_object_message,
-            path);
-        return NULL;
-    }
-    if (allowed != NULL &&
-        !jutrans_firewall_check_keys(
-            node,
-            allowed,
-            allowed_count,
-            path,
-            error)) {
-        return NULL;
-    }
-    return node;
-}
-
-static const jutrans_config_node *jutrans_firewall_get_object(
-    const jutrans_config_node *parent,
-    const char *key,
-    const char *const *allowed,
-    size_t allowed_count,
-    const char *path,
-    jutrans_result **error)
-{
-    const jutrans_config_node *node;
-
-    node = jutrans_config_object_get(parent, key);
-    if (node == NULL) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Required configuration object is missing",
-            path);
-        return NULL;
-    }
-    return jutrans_firewall_check_object(
-        node,
-        allowed,
-        allowed_count,
-        "Configuration value must be an object",
-        path,
-        error);
-}
-
-static const jutrans_config_node *jutrans_firewall_get_array(
-    const jutrans_config_node *parent,
-    const char *key,
-    const char *path,
-    jutrans_result **error)
-{
-    const jutrans_config_node *node;
-
-    node = jutrans_config_object_get(parent, key);
-    if (node == NULL) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Required configuration array is missing",
-            path);
-        return NULL;
-    }
-    if (jutrans_config_node_get_kind(node) !=
-        JUTRANS_CONFIG_NODE_ARRAY) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Configuration value must be an array",
-            path);
-        return NULL;
-    }
-    return node;
-}
-
-static int jutrans_firewall_get_string(
-    const jutrans_config_node *parent,
-    const char *key,
-    const char *path,
-    const char **value,
-    size_t *length,
-    jutrans_result **error)
-{
-    const jutrans_config_node *node;
-
-    *value = NULL;
-    *length = 0;
-    node = jutrans_config_object_get(parent, key);
-    if (node == NULL) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Required string is missing",
-            path);
-        return 0;
-    }
-    if (!jutrans_config_node_get_string(node, value, length) ||
-        !jutrans_firewall_string_has_no_nul(*value, *length)) {
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "Configuration value must be a string without NUL bytes",
-            path);
-        return 0;
     }
     return 1;
 }
@@ -455,253 +780,296 @@ static int jutrans_firewall_parse_ipv4_cidr(
     return 1;
 }
 
+static int jutrans_firewall_parse_address(
+    const juconf_tree *tree,
+    const juconf_path *from_path,
+    const char *key,
+    const char *message,
+    char output[19],
+    jutrans_result **error)
+{
+    juconf_path *path;
+    const char *value;
+    size_t length;
+    int success;
+
+    path = jutrans_firewall_append_path(from_path, key, error);
+    if (path == NULL) {
+        return 0;
+    }
+    success = 1;
+    if (juconf_tree_contains(tree, path)) {
+        if (!jutrans_firewall_read_string(
+                tree,
+                path,
+                &value,
+                &length,
+                error)) {
+            success = 0;
+        } else if (strlen(value) != length ||
+                   !jutrans_firewall_parse_ipv4_cidr(
+                       value,
+                       length,
+                       output)) {
+            jutrans_firewall_report(
+                error,
+                JUTRANS_STATUS_INVALID_CONFIGURATION,
+                message,
+                juconf_path_text(path));
+            success = 0;
+        }
+    }
+    juconf_path_destroy(path);
+    return success;
+}
+
+static int jutrans_firewall_parse_port(
+    const juconf_tree *tree,
+    const juconf_path *from_path,
+    const char *key,
+    const char *message,
+    int *output,
+    int *present,
+    jutrans_result **error)
+{
+    juconf_path *path;
+    int64_t value;
+    int success;
+
+    path = jutrans_firewall_append_path(from_path, key, error);
+    if (path == NULL) {
+        return 0;
+    }
+    *present = juconf_tree_contains(tree, path) ? 1 : 0;
+    success = 1;
+    if (*present) {
+        if (!jutrans_firewall_read_int64(tree, path, &value, error)) {
+            success = 0;
+        } else if (value < 1 || value > 65535) {
+            jutrans_firewall_report(
+                error,
+                JUTRANS_STATUS_INVALID_CONFIGURATION,
+                message,
+                juconf_path_text(path));
+            success = 0;
+        } else {
+            *output = (int)value;
+        }
+    }
+    juconf_path_destroy(path);
+    return success;
+}
+
 static int jutrans_firewall_parse_match(
-    const jutrans_config_node *from,
-    const char *path,
+    const juconf_tree *tree,
+    const juconf_path *from_path,
     jutrans_firewall_match *match,
     jutrans_result **error)
 {
-    static const char *const allowed[] = {
-        "source-address",
-        "destination-address",
-        "protocol",
-        "source-port",
-        "destination-port"
-    };
-    const jutrans_config_node *node;
-    const char *value;
-    char full_path[256];
-    size_t length;
-    long long port;
+    juconf_path *protocol_path;
+    juconf_path *port_path;
+    const char *protocol;
+    size_t protocol_length;
+    int success;
 
     memset(match, 0, sizeof(*match));
-    if (!jutrans_firewall_check_keys(
-            from,
-            allowed,
-            sizeof(allowed) / sizeof(allowed[0]),
-            path,
-            error)) {
-        return 0;
-    }
-    if (jutrans_config_object_size(from) == 0) {
+    if (juconf_tree_child_count(tree, from_path, NULL) == 0) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "from must contain at least one Match Condition",
-            path);
+            juconf_path_text(from_path));
+        return 0;
+    }
+    if (!jutrans_firewall_parse_address(
+            tree,
+            from_path,
+            "source-address",
+            "source-address must be an IPv4 address or prefix",
+            match->source_address,
+            error) ||
+        !jutrans_firewall_parse_address(
+            tree,
+            from_path,
+            "destination-address",
+            "destination-address must be an IPv4 address or prefix",
+            match->destination_address,
+            error)) {
         return 0;
     }
 
-    node = jutrans_config_object_get(from, "source-address");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.source-address", path);
-        if (!jutrans_config_node_get_string(node, &value, &length) ||
-            !jutrans_firewall_string_has_no_nul(value, length) ||
-            !jutrans_firewall_parse_ipv4_cidr(
-                value,
-                length,
-                match->source_address)) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "source-address must be an IPv4 address or prefix",
-                full_path);
-            return 0;
-        }
+    protocol_path = jutrans_firewall_append_path(
+        from_path,
+        "protocol",
+        error);
+    if (protocol_path == NULL) {
+        return 0;
     }
-
-    node = jutrans_config_object_get(from, "destination-address");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.destination-address", path);
-        if (!jutrans_config_node_get_string(node, &value, &length) ||
-            !jutrans_firewall_string_has_no_nul(value, length) ||
-            !jutrans_firewall_parse_ipv4_cidr(
-                value,
-                length,
-                match->destination_address)) {
+    success = 1;
+    if (juconf_tree_contains(tree, protocol_path)) {
+        if (!jutrans_firewall_read_string(
+                tree,
+                protocol_path,
+                &protocol,
+                &protocol_length,
+                error)) {
+            success = 0;
+        } else if (strlen(protocol) != protocol_length) {
             jutrans_firewall_report(
                 error,
                 JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "destination-address must be an IPv4 address or prefix",
-                full_path);
-            return 0;
-        }
-    }
-
-    node = jutrans_config_object_get(from, "protocol");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.protocol", path);
-        if (!jutrans_config_node_get_string(node, &value, &length) ||
-            !jutrans_firewall_string_has_no_nul(value, length)) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "protocol must be a string",
-                full_path);
-            return 0;
-        }
-        if (strcmp(value, "tcp") == 0) {
+                "protocol must be a string without NUL bytes",
+                juconf_path_text(protocol_path));
+            success = 0;
+        } else if (strcmp(protocol, "tcp") == 0) {
             match->protocol = 1;
-        } else if (strcmp(value, "udp") == 0) {
+        } else if (strcmp(protocol, "udp") == 0) {
             match->protocol = 2;
         } else {
             jutrans_firewall_report(
                 error,
                 JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
                 "protocol is not supported",
-                full_path);
-            return 0;
+                juconf_path_text(protocol_path));
+            success = 0;
         }
     }
-
-    node = jutrans_config_object_get(from, "source-port");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.source-port", path);
-        if (!jutrans_config_node_get_integer(node, &port) ||
-            port < 1 || port > 65535) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "source-port must be an integer from 1 through 65535",
-                full_path);
-            return 0;
-        }
-        match->source_port = (int)port;
-        match->has_source_port = 1;
+    juconf_path_destroy(protocol_path);
+    if (!success) {
+        return 0;
     }
 
-    node = jutrans_config_object_get(from, "destination-port");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.destination-port", path);
-        if (!jutrans_config_node_get_integer(node, &port) ||
-            port < 1 || port > 65535) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "destination-port must be an integer from 1 through 65535",
-                full_path);
-            return 0;
-        }
-        match->destination_port = (int)port;
-        match->has_destination_port = 1;
+    if (!jutrans_firewall_parse_port(
+            tree,
+            from_path,
+            "source-port",
+            "source-port must be an integer from 1 through 65535",
+            &match->source_port,
+            &match->has_source_port,
+            error) ||
+        !jutrans_firewall_parse_port(
+            tree,
+            from_path,
+            "destination-port",
+            "destination-port must be an integer from 1 through 65535",
+            &match->destination_port,
+            &match->has_destination_port,
+            error)) {
+        return 0;
     }
 
     if (match->has_source_port && match->protocol == 0) {
-        snprintf(full_path, sizeof(full_path), "%s.source-port", path);
+        port_path = jutrans_firewall_append_path(
+            from_path,
+            "source-port",
+            error);
+        if (port_path == NULL) {
+            return 0;
+        }
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "source-port requires protocol",
-            full_path);
+            juconf_path_text(port_path));
+        juconf_path_destroy(port_path);
         return 0;
     }
     if (match->has_destination_port && match->protocol == 0) {
-        snprintf(full_path, sizeof(full_path), "%s.destination-port", path);
+        port_path = jutrans_firewall_append_path(
+            from_path,
+            "destination-port",
+            error);
+        if (port_path == NULL) {
+            return 0;
+        }
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "destination-port requires protocol",
-            full_path);
+            juconf_path_text(port_path));
+        juconf_path_destroy(port_path);
         return 0;
     }
-
     return 1;
 }
 
 static int jutrans_firewall_parse_action(
-    const jutrans_config_node *then_node,
-    const char *path,
+    const juconf_tree *tree,
+    const juconf_path *then_path,
     jutrans_firewall_terminal_action *action,
     jutrans_result **error)
 {
-    static const char *const known[] = {
+    static const char *const action_names[] = {
         "accept",
         "discard",
         "reject"
     };
-    const jutrans_config_node *node;
-    const char *key;
-    const jutrans_config_node *value;
-    char full_path[256];
+    juconf_path *path;
     int boolean;
     size_t index;
 
-    index = 0;
-    while (jutrans_config_object_get_at(then_node, index, &key, &value)) {
-        if (!jutrans_firewall_allowed_key(
-                key,
-                known,
-                sizeof(known) / sizeof(known[0]))) {
-            snprintf(full_path, sizeof(full_path), "%s.%s", path, key);
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
-                "Unknown Terminal Action",
-                full_path);
-            return 0;
-        }
-        index++;
-    }
-
-    if (jutrans_config_object_size(then_node) != 1) {
+    if (juconf_tree_child_count(tree, then_path, NULL) != 1) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "then must contain exactly one Terminal Action",
-            path);
+            juconf_path_text(then_path));
         return 0;
     }
 
-    node = jutrans_config_object_get(then_node, "accept");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.accept", path);
-        if (!jutrans_config_node_get_boolean(node, &boolean) || !boolean) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "accept must be true",
-                full_path);
+    for (index = 0;
+         index < JUTRANS_FIREWALL_COUNT(action_names);
+         index++) {
+        path = jutrans_firewall_append_path(
+            then_path,
+            action_names[index],
+            error);
+        if (path == NULL) {
             return 0;
         }
-        *action = JUTRANS_FIREWALL_TERMINAL_ACTION_ACCEPT;
-        return 1;
-    }
+        if (!juconf_tree_contains(tree, path)) {
+            juconf_path_destroy(path);
+            continue;
+        }
+        if (!jutrans_firewall_read_bool(tree, path, &boolean, error)) {
+            juconf_path_destroy(path);
+            return 0;
+        }
+        if (!boolean) {
+            char message[64];
 
-    node = jutrans_config_object_get(then_node, "discard");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.discard", path);
-        if (!jutrans_config_node_get_boolean(node, &boolean) || !boolean) {
+            snprintf(
+                message,
+                sizeof(message),
+                "%s must be true",
+                action_names[index]);
             jutrans_firewall_report(
                 error,
                 JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "discard must be true",
-                full_path);
+                message,
+                juconf_path_text(path));
+            juconf_path_destroy(path);
             return 0;
         }
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
-            "discard is not supported in this accept-only profile",
-            full_path);
-        return 0;
-    }
-
-    node = jutrans_config_object_get(then_node, "reject");
-    if (node != NULL) {
-        snprintf(full_path, sizeof(full_path), "%s.reject", path);
-        if (!jutrans_config_node_get_boolean(node, &boolean) || !boolean) {
+        if (index == 0) {
+            *action = JUTRANS_FIREWALL_TERMINAL_ACTION_ACCEPT;
+            juconf_path_destroy(path);
+            return 1;
+        }
+        if (index == 1) {
             jutrans_firewall_report(
                 error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "reject must be true",
-                full_path);
-            return 0;
+                JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
+                "discard is not supported in this accept-only profile",
+                juconf_path_text(path));
+        } else {
+            jutrans_firewall_report(
+                error,
+                JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
+                "reject is not supported in this accept-only profile",
+                juconf_path_text(path));
         }
-        jutrans_firewall_report(
-            error,
-            JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
-            "reject is not supported in this accept-only profile",
-            full_path);
+        juconf_path_destroy(path);
         return 0;
     }
 
@@ -709,36 +1077,32 @@ static int jutrans_firewall_parse_action(
         error,
         JUTRANS_STATUS_INVALID_CONFIGURATION,
         "Terminal Action is missing",
-        path);
+        juconf_path_text(then_path));
     return 0;
 }
 
 static int jutrans_firewall_parse_terms(
-    const jutrans_config_node *terms_node,
+    const juconf_tree *tree,
+    const juconf_path *terms_path,
     jutrans_firewall *firewall,
     jutrans_result **error)
 {
     size_t term_count;
     size_t index;
-    size_t previous;
-    const jutrans_config_node *term_node;
-    const jutrans_config_node *from_node;
-    const jutrans_config_node *then_node;
+    juconf_path *term_path;
+    juconf_path *from_path;
+    juconf_path *then_path;
     const char *name;
-    size_t name_length;
-    char path[256];
-    char child_path[256];
 
-    term_count = jutrans_config_array_size(terms_node);
+    term_count = juconf_tree_child_count(tree, terms_path, NULL);
     if (term_count == 0) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "Filter must contain at least one Term",
-            "configuration.firewall.family.inet.filter[0].term");
+            juconf_path_text(terms_path));
         return 0;
     }
-
     firewall->terms = (jutrans_firewall_term *)calloc(
         term_count,
         sizeof(*firewall->terms));
@@ -752,52 +1116,25 @@ static int jutrans_firewall_parse_terms(
     }
 
     for (index = 0; index < term_count; index++) {
-        snprintf(
-            path,
-            sizeof(path),
-            "configuration.firewall.family.inet.filter[0].term[%zu]",
-            index);
-        term_node = jutrans_firewall_check_object(
-            jutrans_config_array_get(terms_node, index),
-            jutrans_firewall_term_keys,
-            JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_term_keys),
-            "Term must be an object",
-            path,
-            error);
-        if (term_node == NULL) {
-            return 0;
-        }
-
-        snprintf(child_path, sizeof(child_path), "%s.name", path);
-        if (!jutrans_firewall_get_string(
-                term_node,
-                "name",
-                child_path,
-                &name,
-                &name_length,
-                error)) {
-            return 0;
-        }
-        if (name_length == 0) {
+        name = juconf_tree_child_name_at(tree, terms_path, index);
+        if (name == NULL) {
             jutrans_firewall_report(
                 error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "Term name must not be empty",
-                child_path);
+                JUTRANS_STATUS_INTERNAL_ERROR,
+                "Validated Term identity is unavailable",
+                juconf_path_text(terms_path));
             return 0;
         }
-        for (previous = 0; previous < index; previous++) {
-            if (strcmp(name, firewall->terms[previous].name) == 0) {
-                jutrans_firewall_report(
-                    error,
-                    JUTRANS_STATUS_INVALID_CONFIGURATION,
-                    "Term names must be unique within a Filter",
-                    child_path);
-                return 0;
-            }
+        term_path = jutrans_firewall_append_path(
+            terms_path,
+            name,
+            error);
+        if (term_path == NULL) {
+            return 0;
         }
         firewall->terms[index].name = jutrans_firewall_copy_string(name);
         if (firewall->terms[index].name == NULL) {
+            juconf_path_destroy(term_path);
             jutrans_firewall_report(
                 error,
                 JUTRANS_STATUS_INTERNAL_ERROR,
@@ -807,129 +1144,138 @@ static int jutrans_firewall_parse_terms(
         }
         firewall->term_count++;
 
-        from_node = jutrans_config_object_get(term_node, "from");
-        if (from_node != NULL) {
-            snprintf(child_path, sizeof(child_path), "%s.from", path);
-            if (jutrans_firewall_check_object(
-                    from_node,
-                    NULL,
-                    0,
-                    "from must be an object",
-                    child_path,
-                    error) == NULL) {
-                return 0;
-            }
-            if (!jutrans_firewall_parse_match(
-                    from_node,
-                    child_path,
-                    &firewall->terms[index].match,
-                    error)) {
-                return 0;
-            }
-        }
-
-        snprintf(child_path, sizeof(child_path), "%s.then", path);
-        then_node = jutrans_config_object_get(term_node, "then");
-        if (then_node == NULL) {
-            jutrans_firewall_report(
-                error,
-                JUTRANS_STATUS_INVALID_CONFIGURATION,
-                "Term is missing then",
-                child_path);
+        from_path = jutrans_firewall_append_path(
+            term_path,
+            "from",
+            error);
+        if (from_path == NULL) {
+            juconf_path_destroy(term_path);
             return 0;
         }
-        if (jutrans_firewall_check_object(
-                then_node,
-                NULL,
-                0,
-                "then must be an object",
-                child_path,
-                error) == NULL) {
+        if (juconf_tree_contains(tree, from_path) &&
+            !jutrans_firewall_parse_match(
+                tree,
+                from_path,
+                &firewall->terms[index].match,
+                error)) {
+            juconf_path_destroy(from_path);
+            juconf_path_destroy(term_path);
+            return 0;
+        }
+        juconf_path_destroy(from_path);
+
+        then_path = jutrans_firewall_append_path(
+            term_path,
+            "then",
+            error);
+        if (then_path == NULL) {
+            juconf_path_destroy(term_path);
             return 0;
         }
         if (!jutrans_firewall_parse_action(
-                then_node,
-                child_path,
+                tree,
+                then_path,
                 &firewall->terms[index].action,
                 error)) {
+            juconf_path_destroy(then_path);
+            juconf_path_destroy(term_path);
             return 0;
         }
+        juconf_path_destroy(then_path);
+        juconf_path_destroy(term_path);
     }
-
     return 1;
 }
 
 static int jutrans_firewall_parse_attachment(
-    const jutrans_config_node *interfaces_node,
+    const juconf_tree *tree,
+    const juconf_path *root_path,
     const char *filter_name,
     char **interface_name,
     jutrans_result **error)
 {
-    const jutrans_config_node *interfaces;
-    const jutrans_config_node *interface_node;
-    const jutrans_config_node *unit_node;
-    const jutrans_config_node *family_node;
-    const jutrans_config_node *inet_node;
-    const jutrans_config_node *filter_node;
+    juconf_path *interfaces_path;
+    juconf_path *interfaces_list_path;
+    juconf_path *interface_path;
+    juconf_path *interface_name_path;
+    juconf_path *units_path;
+    juconf_path *unit_path;
+    juconf_path *unit_name_path;
+    juconf_path *family_path;
+    juconf_path *inet_path;
+    juconf_path *filter_path;
+    juconf_path *input_path;
     const char *name;
     const char *unit_name;
     const char *input_name;
-    size_t length;
-    size_t unit_length;
     size_t input_length;
+    int success;
 
-    if (!jutrans_firewall_check_keys(
-            interfaces_node,
-            jutrans_firewall_interfaces_keys,
-            JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_interfaces_keys),
-            "configuration.interfaces",
-            error)) {
-        return 0;
-    }
+    interfaces_path = NULL;
+    interfaces_list_path = NULL;
+    interface_path = NULL;
+    interface_name_path = NULL;
+    units_path = NULL;
+    unit_path = NULL;
+    unit_name_path = NULL;
+    family_path = NULL;
+    inet_path = NULL;
+    filter_path = NULL;
+    input_path = NULL;
+    success = 0;
 
-    interfaces = jutrans_firewall_get_array(
-        interfaces_node,
-        "interface",
-        "configuration.interfaces.interface",
+    interfaces_path = jutrans_firewall_append_path(
+        root_path,
+        "interfaces",
         error);
-    if (interfaces == NULL) {
-        return 0;
+    if (interfaces_path == NULL) {
+        goto cleanup;
     }
-    if (jutrans_config_array_size(interfaces) != 1) {
+    interfaces_list_path = jutrans_firewall_append_path(
+        interfaces_path,
+        "interface",
+        error);
+    if (interfaces_list_path == NULL) {
+        goto cleanup;
+    }
+    if (juconf_tree_child_count(tree, interfaces_list_path, NULL) != 1) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "interfaces.interface must contain exactly one interface",
-            "configuration.interfaces.interface");
-        return 0;
+            juconf_path_text(interfaces_list_path));
+        goto cleanup;
     }
-
-    interface_node = jutrans_firewall_check_object(
-        jutrans_config_array_get(interfaces, 0),
-        jutrans_firewall_interface_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_interface_keys),
-        "interface must be an object",
-        "configuration.interfaces.interface[0]",
+    name = juconf_tree_child_name_at(tree, interfaces_list_path, 0);
+    if (name == NULL) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated interface identity is unavailable",
+            juconf_path_text(interfaces_list_path));
+        goto cleanup;
+    }
+    interface_path = jutrans_firewall_append_path(
+        interfaces_list_path,
+        name,
         error);
-    if (interface_node == NULL) {
-        return 0;
+    if (interface_path == NULL) {
+        goto cleanup;
     }
-    if (!jutrans_firewall_get_string(
-            interface_node,
-            "name",
-            "configuration.interfaces.interface[0].name",
-            &name,
-            &length,
-            error)) {
-        return 0;
+    interface_name_path = jutrans_firewall_append_path(
+        interface_path,
+        "name",
+        error);
+    if (interface_name_path == NULL) {
+        goto cleanup;
     }
-    if (!jutrans_firewall_valid_name(name, length, 15)) {
+    if (!jutrans_firewall_valid_name(name, strlen(name), 15)) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "Interface name is invalid",
-            "configuration.interfaces.interface[0].name");
-        return 0;
+            juconf_path_text(interface_name_path));
+        goto cleanup;
     }
     *interface_name = jutrans_firewall_copy_string(name);
     if (*interface_name == NULL) {
@@ -938,103 +1284,116 @@ static int jutrans_firewall_parse_attachment(
             JUTRANS_STATUS_INTERNAL_ERROR,
             "Unable to retain interface name",
             NULL);
-        return 0;
+        goto cleanup;
     }
 
-    unit_node = jutrans_firewall_get_array(
-        interface_node,
+    units_path = jutrans_firewall_append_path(
+        interface_path,
         "unit",
-        "configuration.interfaces.interface[0].unit",
         error);
-    if (unit_node == NULL) {
-        return 0;
+    if (units_path == NULL) {
+        goto cleanup;
     }
-    if (jutrans_config_array_size(unit_node) != 1) {
+    if (juconf_tree_child_count(tree, units_path, NULL) != 1) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "unit must contain exactly one unit",
-            "configuration.interfaces.interface[0].unit");
-        return 0;
+            juconf_path_text(units_path));
+        goto cleanup;
     }
-
-    unit_node = jutrans_firewall_check_object(
-        jutrans_config_array_get(unit_node, 0),
-        jutrans_firewall_unit_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_unit_keys),
-        "unit must be an object",
-        "configuration.interfaces.interface[0].unit[0]",
+    unit_name = juconf_tree_child_name_at(tree, units_path, 0);
+    if (unit_name == NULL) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated unit identity is unavailable",
+            juconf_path_text(units_path));
+        goto cleanup;
+    }
+    unit_path = jutrans_firewall_append_path(
+        units_path,
+        unit_name,
         error);
-    if (unit_node == NULL) {
-        return 0;
+    if (unit_path == NULL) {
+        goto cleanup;
     }
-    if (!jutrans_firewall_get_string(
-            unit_node,
-            "name",
-            "configuration.interfaces.interface[0].unit[0].name",
-            &unit_name,
-            &unit_length,
-            error)) {
-        return 0;
+    unit_name_path = jutrans_firewall_append_path(
+        unit_path,
+        "name",
+        error);
+    if (unit_name_path == NULL) {
+        goto cleanup;
     }
-    if (unit_length != 1 || strcmp(unit_name, "0") != 0) {
+    if (strcmp(unit_name, "0") != 0) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION,
             "Only unit name 0 is supported",
-            "configuration.interfaces.interface[0].unit[0].name");
-        return 0;
+            juconf_path_text(unit_name_path));
+        goto cleanup;
     }
 
-    family_node = jutrans_firewall_get_object(
-        unit_node,
+    family_path = jutrans_firewall_append_path(
+        unit_path,
         "family",
-        jutrans_firewall_family_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_family_keys),
-        "configuration.interfaces.interface[0].unit[0].family",
         error);
-    if (family_node == NULL) {
-        return 0;
+    if (family_path == NULL) {
+        goto cleanup;
     }
-    inet_node = jutrans_firewall_get_object(
-        family_node,
+    inet_path = jutrans_firewall_append_path(
+        family_path,
         "inet",
-        jutrans_firewall_inet_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_inet_keys),
-        "configuration.interfaces.interface[0].unit[0].family.inet",
         error);
-    if (inet_node == NULL) {
-        return 0;
+    if (inet_path == NULL) {
+        goto cleanup;
     }
-    filter_node = jutrans_firewall_get_object(
-        inet_node,
+    filter_path = jutrans_firewall_append_path(
+        inet_path,
         "filter",
-        jutrans_firewall_ingress_filter_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_ingress_filter_keys),
-        "configuration.interfaces.interface[0].unit[0].family.inet.filter",
         error);
-    if (filter_node == NULL) {
-        return 0;
+    if (filter_path == NULL) {
+        goto cleanup;
     }
-    if (!jutrans_firewall_get_string(
-            filter_node,
-            "input",
-            "configuration.interfaces.interface[0].unit[0].family.inet.filter.input",
+    input_path = jutrans_firewall_append_path(
+        filter_path,
+        "input",
+        error);
+    if (input_path == NULL) {
+        goto cleanup;
+    }
+    if (!jutrans_firewall_read_string(
+            tree,
+            input_path,
             &input_name,
             &input_length,
             error)) {
-        return 0;
+        goto cleanup;
     }
-    if (strcmp(input_name, filter_name) != 0) {
+    if (strlen(input_name) != input_length ||
+        strcmp(input_name, filter_name) != 0) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "Ingress Filter Attachment references an unknown Filter",
-            "configuration.interfaces.interface[0].unit[0].family.inet.filter.input");
-        return 0;
+            juconf_path_text(input_path));
+        goto cleanup;
     }
+    success = 1;
 
-    return 1;
+cleanup:
+    juconf_path_destroy(input_path);
+    juconf_path_destroy(filter_path);
+    juconf_path_destroy(inet_path);
+    juconf_path_destroy(family_path);
+    juconf_path_destroy(unit_name_path);
+    juconf_path_destroy(unit_path);
+    juconf_path_destroy(units_path);
+    juconf_path_destroy(interface_name_path);
+    juconf_path_destroy(interface_path);
+    juconf_path_destroy(interfaces_list_path);
+    juconf_path_destroy(interfaces_path);
+    return success;
 }
 
 JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
@@ -1042,31 +1401,34 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
     size_t length,
     jutrans_result **error)
 {
-    jutrans_config_tree *tree;
-    const jutrans_config_node *root;
-    const jutrans_config_node *firewall_node;
-    const jutrans_config_node *interfaces_node;
-    const jutrans_config_node *family_node;
-    const jutrans_config_node *inet_node;
-    const jutrans_config_node *filters_node;
-    const jutrans_config_node *filter_node;
-    const jutrans_config_node *terms_node;
+    juconf_tree *tree;
+    juconf_path *root_path;
+    juconf_path *firewall_path;
+    juconf_path *family_path;
+    juconf_path *inet_path;
+    juconf_path *filters_path;
+    juconf_path *filter_path;
+    juconf_path *filter_name_path;
+    juconf_path *terms_path;
     const char *filter_name;
-    size_t filter_name_length;
     jutrans_firewall *firewall;
     int success;
 
     if (error != NULL) {
         *error = NULL;
     }
-    tree = jutrans_config_parse(configuration_json, length, error);
+    tree = jutrans_config_parse(
+        &jutrans_firewall_schema,
+        configuration_json,
+        length,
+        error);
     if (tree == NULL) {
         return NULL;
     }
 
     firewall = (jutrans_firewall *)calloc(1, sizeof(*firewall));
     if (firewall == NULL) {
-        jutrans_config_tree_destroy(tree);
+        juconf_tree_destroy(tree);
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INTERNAL_ERROR,
@@ -1075,109 +1437,93 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
         return NULL;
     }
 
+    root_path = NULL;
+    firewall_path = NULL;
+    family_path = NULL;
+    inet_path = NULL;
+    filters_path = NULL;
+    filter_path = NULL;
+    filter_name_path = NULL;
+    terms_path = NULL;
     success = 0;
-    root = jutrans_config_root(tree);
-    if (root == NULL ||
-        jutrans_config_node_get_kind(root) != JUTRANS_CONFIG_NODE_OBJECT) {
+
+    root_path = juconf_path_create("", 0, NULL);
+    if (root_path == NULL) {
         jutrans_firewall_report(
             error,
-            JUTRANS_STATUS_INVALID_CONFIGURATION,
-            "configuration must be an object",
-            "configuration");
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to allocate configuration path",
+            NULL);
         goto cleanup;
     }
-    if (!jutrans_firewall_check_keys(
-            root,
-            jutrans_firewall_configuration_keys,
-            JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_configuration_keys),
-            "configuration",
-            error)) {
-        goto cleanup;
-    }
-    interfaces_node = jutrans_firewall_get_object(
-        root,
-        "interfaces",
-        NULL,
-        0,
-        "configuration.interfaces",
-        error);
-    if (interfaces_node == NULL) {
-        goto cleanup;
-    }
-
-    firewall_node = jutrans_firewall_get_object(
-        root,
+    firewall_path = jutrans_firewall_append_path(
+        root_path,
         "firewall",
-        jutrans_firewall_firewall_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_firewall_keys),
-        "configuration.firewall",
         error);
-    if (firewall_node == NULL) {
+    if (firewall_path == NULL) {
         goto cleanup;
     }
-    family_node = jutrans_firewall_get_object(
-        firewall_node,
+    family_path = jutrans_firewall_append_path(
+        firewall_path,
         "family",
-        jutrans_firewall_family_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_family_keys),
-        "configuration.firewall.family",
         error);
-    if (family_node == NULL) {
+    if (family_path == NULL) {
         goto cleanup;
     }
-    inet_node = jutrans_firewall_get_object(
-        family_node,
+    inet_path = jutrans_firewall_append_path(
+        family_path,
         "inet",
-        jutrans_firewall_inet_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_inet_keys),
-        "configuration.firewall.family.inet",
         error);
-    if (inet_node == NULL) {
+    if (inet_path == NULL) {
         goto cleanup;
     }
-
-    filters_node = jutrans_firewall_get_array(
-        inet_node,
+    filters_path = jutrans_firewall_append_path(
+        inet_path,
         "filter",
-        "configuration.firewall.family.inet.filter",
         error);
-    if (filters_node == NULL) {
+    if (filters_path == NULL) {
         goto cleanup;
     }
-    if (jutrans_config_array_size(filters_node) != 1) {
+    if (juconf_tree_child_count(tree, filters_path, NULL) != 1) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "filter must contain exactly one Filter",
-            "configuration.firewall.family.inet.filter");
+            juconf_path_text(filters_path));
         goto cleanup;
     }
-
-    filter_node = jutrans_firewall_check_object(
-        jutrans_config_array_get(filters_node, 0),
-        jutrans_firewall_filter_keys,
-        JUTRANS_FIREWALL_KEY_COUNT(jutrans_firewall_filter_keys),
-        "Filter must be an object",
-        "configuration.firewall.family.inet.filter[0]",
+    filter_name = juconf_tree_child_name_at(tree, filters_path, 0);
+    if (filter_name == NULL) {
+        jutrans_firewall_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated Filter identity is unavailable",
+            juconf_path_text(filters_path));
+        goto cleanup;
+    }
+    filter_path = jutrans_firewall_append_path(
+        filters_path,
+        filter_name,
         error);
-    if (filter_node == NULL) {
+    if (filter_path == NULL) {
         goto cleanup;
     }
-    if (!jutrans_firewall_get_string(
-            filter_node,
-            "name",
-            "configuration.firewall.family.inet.filter[0].name",
-            &filter_name,
-            &filter_name_length,
-            error)) {
+    filter_name_path = jutrans_firewall_append_path(
+        filter_path,
+        "name",
+        error);
+    if (filter_name_path == NULL) {
         goto cleanup;
     }
-    if (!jutrans_firewall_valid_name(filter_name, filter_name_length, 20)) {
+    if (!jutrans_firewall_valid_name(
+            filter_name,
+            strlen(filter_name),
+            20)) {
         jutrans_firewall_report(
             error,
             JUTRANS_STATUS_INVALID_CONFIGURATION,
             "Filter name is invalid",
-            "configuration.firewall.family.inet.filter[0].name");
+            juconf_path_text(filter_name_path));
         goto cleanup;
     }
     firewall->filter_name = jutrans_firewall_copy_string(filter_name);
@@ -1190,29 +1536,38 @@ JUTRANS_API jutrans_firewall *jutrans_firewall_parse(
         goto cleanup;
     }
 
-    terms_node = jutrans_firewall_get_array(
-        filter_node,
+    terms_path = jutrans_firewall_append_path(
+        filter_path,
         "term",
-        "configuration.firewall.family.inet.filter[0].term",
         error);
-    if (terms_node == NULL) {
-        goto cleanup;
-    }
-    if (!jutrans_firewall_parse_terms(terms_node, firewall, error)) {
+    if (terms_path == NULL ||
+        !jutrans_firewall_parse_terms(
+            tree,
+            terms_path,
+            firewall,
+            error)) {
         goto cleanup;
     }
     if (!jutrans_firewall_parse_attachment(
-            interfaces_node,
+            tree,
+            root_path,
             firewall->filter_name,
             &firewall->interface_name,
             error)) {
         goto cleanup;
     }
-
     success = 1;
 
 cleanup:
-    jutrans_config_tree_destroy(tree);
+    juconf_path_destroy(terms_path);
+    juconf_path_destroy(filter_name_path);
+    juconf_path_destroy(filter_path);
+    juconf_path_destroy(filters_path);
+    juconf_path_destroy(inet_path);
+    juconf_path_destroy(family_path);
+    juconf_path_destroy(firewall_path);
+    juconf_path_destroy(root_path);
+    juconf_tree_destroy(tree);
     if (!success) {
         jutrans_firewall_destroy(firewall);
         return NULL;

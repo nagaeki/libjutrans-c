@@ -3,6 +3,8 @@
 
 #include <jutrans/plan.h>
 
+#include <juconf/result.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -43,6 +45,13 @@ JUTRANS_API const char *jutrans_result_get_path(
     const jutrans_result *result);
 JUTRANS_API const jutrans_plan *jutrans_result_get_plan(
     const jutrans_result *result);
+/*
+ * Maps a shared libjuconf-c result into the translation result model while
+ * preserving its status, message, and configuration path. The source remains
+ * owned by the caller.
+ */
+JUTRANS_API jutrans_result *jutrans_result_from_juconf(
+    const juconf_result *source);
 JUTRANS_API void jutrans_result_destroy(jutrans_result *result);
 
 #ifdef __cplusplus
@@ -215,6 +224,57 @@ JUTRANS_API const jutrans_plan *jutrans_result_get_plan(
         return NULL;
     }
     return result->plan;
+}
+
+static jutrans_status jutrans_result_status_from_juconf(
+    juconf_status status)
+{
+    switch (status) {
+    case JUCONF_STATUS_OK:
+        return JUTRANS_STATUS_OK;
+    case JUCONF_STATUS_INVALID_ARGUMENT:
+    case JUCONF_STATUS_INVALID_PATH:
+        return JUTRANS_STATUS_INVALID_ARGUMENT;
+    case JUCONF_STATUS_INVALID_JSON:
+        return JUTRANS_STATUS_INVALID_JSON;
+    case JUCONF_STATUS_INVALID_VALUE:
+    case JUCONF_STATUS_MISSING_REQUIRED:
+    case JUCONF_STATUS_DUPLICATE_IDENTITY:
+    case JUCONF_STATUS_VALIDATION_FAILED:
+        return JUTRANS_STATUS_INVALID_CONFIGURATION;
+    case JUCONF_STATUS_UNKNOWN_FIELD:
+        return JUTRANS_STATUS_UNSUPPORTED_CONFIGURATION;
+    case JUCONF_STATUS_INVALID_SCHEMA:
+    case JUCONF_STATUS_INTERNAL_ERROR:
+    default:
+        return JUTRANS_STATUS_INTERNAL_ERROR;
+    }
+}
+
+JUTRANS_API jutrans_result *jutrans_result_from_juconf(
+    const juconf_result *source)
+{
+    jutrans_result *result;
+    const char *path;
+
+    if (source == NULL) {
+        return jutrans_result_create(
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "libjuconf returned no result");
+    }
+    result = jutrans_result_create(
+        jutrans_result_status_from_juconf(
+            juconf_result_status(source)),
+        juconf_result_message(source));
+    if (result == NULL) {
+        return NULL;
+    }
+    path = juconf_result_path(source);
+    if (path != NULL && !jutrans_result_set_path(result, path)) {
+        jutrans_result_destroy(result);
+        return NULL;
+    }
+    return result;
 }
 
 JUTRANS_API void jutrans_result_destroy(jutrans_result *result)
