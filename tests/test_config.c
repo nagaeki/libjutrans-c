@@ -560,7 +560,7 @@ static int test_shared_juconf_results_map_to_jutrans(void)
     mapped = jutrans_result_from_juconf(NULL);
     CHECK(mapped != NULL);
     CHECK(jutrans_result_get_status(mapped) ==
-          JUTRANS_STATUS_INTERNAL_ERROR);
+          JUTRANS_STATUS_INVALID_ARGUMENT);
     jutrans_result_destroy(mapped);
     return 1;
 }

@@ -259,8 +259,8 @@ JUTRANS_API jutrans_result *jutrans_result_from_juconf(
 
     if (source == NULL) {
         return jutrans_result_create(
-            JUTRANS_STATUS_INTERNAL_ERROR,
-            "libjuconf returned no result");
+            JUTRANS_STATUS_INVALID_ARGUMENT,
+            "libjuconf result is null");
     }
     result = jutrans_result_create(
         jutrans_result_status_from_juconf(
