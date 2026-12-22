@@ -354,24 +354,45 @@ only.
 
 ## Module Architecture
 
-Each module is one public header under `include/jutrans/`. The header contains
-declarations followed by an implementation block guarded by the module
-implementation macro or by the aggregate `JUTRANS_IMPLEMENTATION` macro.
+Each Translation Domain owns a coherent set of concepts and responsibilities.
+A domain exposes one or more public modules under `include/jutrans/`. Each
+public module contains declarations followed by an implementation block guarded
+by the domain implementation macro or by the aggregate
+`JUTRANS_IMPLEMENTATION` macro. Large domains may be divided into focused
+concept modules rather than growing one header.
 
-| Header | Responsibility | Depends on |
-| --- | --- | --- |
-| `<jutrans/plan.h>` | Translation Plan, plan items, command accessors, disposal | Standard C only |
-| `<jutrans/result.h>` | Statuses, diagnostics, optional plan ownership, `libjuconf` result mapping | `plan`, `juconf` result |
-| `<jutrans/config.h>` | Schema-driven parse adapter over the shared read-only Configuration Tree | `result`, `juconf` read-only core |
-| `<jutrans/request.h>` | Versioned request envelope parsing and access | `result`, `juconf` strict JSON decoder |
-| `<jutrans/firewall.h>` | Firewall profile validation and read-only firewall model | `config`, `result` |
-| `<jutrans/iptables.h>` | iptables Translation Plan generation | `request`, `firewall`, `plan`, `result` |
-| `<jutrans/jutrans.h>` | Umbrella include and target-neutral dispatcher | All 0.1.0 modules |
+| Domain | Public module | Responsibility | Depends on |
+| --- | --- | --- | --- |
+| `plan` | `<jutrans/plan.h>` | Translation Plan, plan items, command accessors, disposal | Standard C only |
+| `result` | `<jutrans/result.h>` | Statuses, diagnostics, optional plan ownership, `libjuconf` result mapping | `plan`, `juconf` result |
+| `config` | `<jutrans/config.h>` | Schema-driven parse adapter over the shared read-only Configuration Tree and generic tree helpers | `result`, `juconf` read-only core |
+| `request` | `<jutrans/request.h>` | Versioned request envelope parsing and access | `result`, `juconf` strict JSON decoder |
+| `firewall` | `<jutrans/firewall.h>` | Firewall Domain entry point, Basic Firewall Profile parsing, and read-only model disposal | `config`, `result`, Firewall concept modules |
+| `iptables` | `<jutrans/iptables.h>` | iptables Translation Plan generation | `request`, `firewall`, `plan`, `result` |
+| `jutrans` | `<jutrans/jutrans.h>` | Umbrella include and target-neutral dispatcher | All 0.1.0 domains |
 
-Dependencies are one-way. Modules communicate only through APIs declared in the
-owning public header. They must not call another module's private helpers,
-inspect another module's opaque layout, or free another module's handle except
-through its public release function.
+Dependencies between Translation Domains are one-way. Domains communicate only
+through APIs declared in the owning domain's public headers. They must not call
+another domain's private helpers, inspect another domain's opaque layout, or
+free another domain's handle except through its public release function.
+
+### Firewall Concept Modules
+
+The Firewall Domain is divided into focused public modules by policy concept:
+
+| Module | Responsibility |
+| --- | --- |
+| `<jutrans/firewall/actions.h>` | Terminal Action values, schema fragments, parsing, and access |
+| `<jutrans/firewall/match.h>` | Match Condition schema fragments, validation, parsing, and access |
+| `<jutrans/firewall/terms.h>` | Term model, schema fragments, parsing, and access |
+| `<jutrans/firewall/filters.h>` | Filter model, schema fragments, validation, and access |
+| `<jutrans/firewall/attachments.h>` | Filter Attachment schema, validation, parsing, and access |
+
+`<jutrans/firewall.h>` includes these modules and owns their shared
+implementation closure. The concept modules are not promised to compile or link
+as independent implementations and do not have separate implementation macros.
+The exact subdivision is a maintenance boundary and may be regrouped as the
+domain evolves.
 
 ### Configuration Module
 
@@ -386,7 +407,13 @@ tree, and validation declarations. It does not include the optional edit module
 or expose mutation, serialization, persistence, or locking operations. Its
 `jutrans_config_parse()` adapter strictly decodes and fully validates JSON
 against a schema, maps shared failures into `jutrans_result`, and preserves
-their paths.
+their paths. It also exposes generic Configuration Tree helpers for building
+configuration paths, reading validated scalar values, and reporting mapped
+failures: `jutrans_config_append_path()`, `jutrans_config_read_string()`,
+`jutrans_config_read_bool()`, `jutrans_config_read_int64()`, and
+`jutrans_config_report()`. Schema-backed Translation Domains use these public
+helpers instead of duplicating those mechanics or reaching into another
+domain's implementation.
 
 The firewall module defines a private Basic Firewall Profile schema through
 these public descriptors. The shared decoder and validator enforce required
@@ -405,14 +432,16 @@ decoder. The module exposes no `json-c` objects publicly.
 
 ### Firewall Module
 
-`<jutrans/firewall.h>` defines its private Basic Firewall Profile schema
-through public `libjuconf-c` descriptors and parses configuration through the
-public `config` module. Domain checks such as IPv4 CIDR syntax, port bounds,
-protocol-dependent ports, attachment references, names, units, and terminal
-action semantics remain in the firewall layer. It produces an opaque validated
-firewall model whose public read-only accessors expose the Filter name,
-attached interface name, and ordered Term data, including each Match Condition
-and Terminal Action. The model contains no iptables-specific concepts.
+`<jutrans/firewall.h>` composes the Firewall concept modules, defines the root
+Basic Firewall Profile schema through public `libjuconf-c` descriptors, and
+parses configuration through the public `config` module. Domain checks such as
+IPv4 CIDR syntax, port bounds, protocol-dependent ports, attachment references,
+names, units, and terminal action semantics remain in the Firewall Domain. It
+produces an opaque validated firewall model whose public read-only accessors
+expose the Filter name, the Filter Attachment's interface name, and ordered
+Term data, including each Match Condition and Terminal Action. The model
+contains no iptables-specific concepts. The attachment accessor is
+`jutrans_firewall_attachment_interface_name()`.
 
 ### iptables Module
 
@@ -464,11 +493,14 @@ Component composition is also public:
 - `JUTRANS_IPTABLES_IMPLEMENTATION`
 - `JUTRANS_IMPLEMENTATION`
 
-Each implementation macro may be defined in exactly one translation unit.
-Selected-module header-only use requires the implementation macros of declared
-dependencies. `JUTRANS_IMPLEMENTATION` enables all installed 0.1.0 modules and
-the aggregate dispatcher. A firewall-only Consumer can compile `result`, `plan`,
-`config`, `request`, `firewall`, and `iptables` without future routing code.
+Each implementation macro may be defined in exactly one C compilation unit.
+`JUTRANS_FIREWALL_IMPLEMENTATION` enables the Firewall entry point and all
+Firewall concept modules; the concept modules do not define separate
+implementation macros. Selected-module header-only use requires the
+implementation macros of declared dependencies. `JUTRANS_IMPLEMENTATION`
+enables all installed 0.1.0 domains and the aggregate dispatcher. A
+firewall-only Consumer can compile `result`, `plan`, `config`, `request`,
+`firewall`, and `iptables` without future routing code.
 
 ## ABI and Memory Rules
 
@@ -569,9 +601,10 @@ disabled.
   `jutrans::jutrans_static`, with a `find_dependency` on `juconf-c`.
 - pkg-config module: `libjutrans-c`, requiring `libjuconf-c` and keeping
   `json-c` private.
-- Source tree: one aggregate implementation unit,
+- Source tree: one aggregate C compilation unit,
   `src/jutrans_impl.c`, defining `JUTRANS_IMPLEMENTATION`.
-- Installed headers: the seven public headers under `<jutrans/...>`.
+- Installed headers: the seven top-level public headers and five Firewall
+  concept headers under `<jutrans/...>`.
 - Declaration-only installed headers do not include or expose `json-c`,
   `libjuconf-c`'s edit module, or the optional Junos layer.
 - Header-only Consumers enable selected implementation macros and provide
@@ -581,7 +614,9 @@ disabled.
 
 ## Test Plan
 
-Implementation tests will use public interfaces only.
+Implementation tests use public interfaces only and are grouped by Translation
+Domain, with separate integration coverage through the target-neutral
+dispatcher.
 
 ### Schema and Request
 

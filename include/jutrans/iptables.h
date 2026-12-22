@@ -199,7 +199,7 @@ static int jutrans_iptables_render_restore(
     jutrans_firewall_terminal_action action;
 
     filter_name = jutrans_firewall_filter_name(firewall);
-    interface_name = jutrans_firewall_interface_name(firewall);
+    interface_name = jutrans_firewall_attachment_interface_name(firewall);
     term_count = jutrans_firewall_term_count(firewall);
     if (filter_name == NULL || interface_name == NULL || term_count == 0) {
         return 0;

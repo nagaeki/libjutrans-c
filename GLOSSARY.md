@@ -3,6 +3,13 @@
 This context describes how Junos-style configuration is represented and
 translated into outputs that an embedding application can execute or store.
 
+## Structure
+
+**Translation Domain**:
+A coherent part of the translation system that owns a set of related policy
+concepts and responsibilities.
+_Avoid_: translation unit, subsystem
+
 ## Roles and Outputs
 
 **Consumer**:

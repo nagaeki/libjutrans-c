@@ -46,8 +46,8 @@ package instead.
 - Share strict JSON decoding, Configuration Schema descriptors, typed values,
   paths, read-only Configuration Tree navigation, and schema validation with
   `libjuconf-c`.
-- Keep firewall and future routing modules independently selectable through
-  separate public headers and guarded implementations.
+- Keep firewall and future routing Translation Domains independently selectable
+  through focused public headers and guarded implementations.
 
 ## Example request
 
@@ -122,20 +122,26 @@ COMMIT
 The Consumer executes the command and owns cleanup or reapplication policy. The
 library never invokes `iptables-restore`.
 
-## Planned module boundaries
+## Translation Domain boundaries
 
-| Module | Responsibility |
-| --- | --- |
-| `plan` | Ordered Translation Plan and typed command items |
-| `result` | Statuses, diagnostics, optional plan ownership, and disposal |
-| `config` | Shared `libjuconf-c` read-only Configuration Tree and schema-driven parse adapter |
-| `request` | Versioned request envelope parsing and ownership |
-| `firewall` | Firewall profile validation and read-only firewall model |
-| `iptables` | Firewall model to iptables Translation Plan |
-| `jutrans` | Umbrella header and target-neutral dispatcher |
+| Translation Domain | Public modules | Responsibility |
+| --- | --- | --- |
+| `plan` | `<jutrans/plan.h>` | Ordered Translation Plan and typed command items |
+| `result` | `<jutrans/result.h>` | Statuses, diagnostics, optional plan ownership, and disposal |
+| `config` | `<jutrans/config.h>` | Shared `libjuconf-c` read-only Configuration Tree, schema-driven parse adapter, and generic tree helpers |
+| `request` | `<jutrans/request.h>` | Versioned request envelope parsing and ownership |
+| `firewall` | `<jutrans/firewall.h>` and its concept modules | Firewall profile validation and read-only firewall model |
+| `iptables` | `<jutrans/iptables.h>` | Firewall model to iptables Translation Plan |
+| `jutrans` | `<jutrans/jutrans.h>` | Umbrella header and target-neutral dispatcher |
 
-Future `routing` and `bird` modules will follow the same pattern without
-pulling firewall or iptables into Consumers that do not use them.
+The Firewall domain is divided by policy concept into
+`<jutrans/firewall/actions.h>`, `match.h`, `terms.h`, `filters.h`, and
+`attachments.h`. `<jutrans/firewall.h>` is the normal entry point and composes
+those modules. They share one implementation closure and do not compile
+independently.
+
+Future `routing` and `bird` Translation Domains will follow the same pattern
+without pulling Firewall or iptables into Consumers that do not use them.
 
 ## Documentation
 

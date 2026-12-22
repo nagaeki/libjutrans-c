@@ -8,6 +8,7 @@
 #include <juconf/validate.h>
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,6 +25,43 @@ JUTRANS_API juconf_tree *jutrans_config_parse(
     const char *json,
     size_t length,
     jutrans_result **error);
+/*
+ * Creates a caller-owned failure result and stores it in *error. The path is
+ * optional. When error is NULL, the result is discarded.
+ */
+JUTRANS_API void jutrans_config_report(
+    jutrans_result **error,
+    jutrans_status status,
+    const char *message,
+    const char *path);
+/*
+ * Returns a new path containing parent plus one segment. The returned path and
+ * parent have the same ownership rules as libjuconf-c paths.
+ */
+JUTRANS_API juconf_path *jutrans_config_append_path(
+    const juconf_path *parent,
+    const char *segment,
+    jutrans_result **error);
+/*
+ * Reads a scalar from a tree that has already passed schema validation.
+ * Returned strings are borrowed from the tree.
+ */
+JUTRANS_API int jutrans_config_read_string(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const char **value,
+    size_t *length,
+    jutrans_result **error);
+JUTRANS_API int jutrans_config_read_bool(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    int *value,
+    jutrans_result **error);
+JUTRANS_API int jutrans_config_read_int64(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    int64_t *value,
+    jutrans_result **error);
 
 #ifdef __cplusplus
 }
@@ -35,18 +73,184 @@ JUTRANS_API juconf_tree *jutrans_config_parse(
 #ifndef JUTRANS_CONFIG_IMPLEMENTATION_INCLUDED
 #define JUTRANS_CONFIG_IMPLEMENTATION_INCLUDED
 
-static void jutrans_config_set_error(
+#include <stdlib.h>
+
+static void jutrans_config_report_juconf(
+    jutrans_result **error,
+    const juconf_result *source)
+{
+    jutrans_result *mapped;
+
+    mapped = jutrans_result_from_juconf(source);
+    if (error != NULL) {
+        *error = mapped;
+    } else {
+        jutrans_result_destroy(mapped);
+    }
+}
+
+static const juconf_value *jutrans_config_value_at(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    juconf_leaf_type expected_type,
+    jutrans_result **error)
+{
+    const juconf_value *value;
+
+    value = juconf_tree_get(tree, path, NULL);
+    if (value == NULL || juconf_value_type(value) != expected_type) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated configuration tree is inconsistent",
+            juconf_path_text(path));
+        return NULL;
+    }
+    return value;
+}
+
+JUTRANS_API void jutrans_config_report(
     jutrans_result **error,
     jutrans_status status,
-    const char *message)
+    const char *message,
+    const char *path)
 {
     jutrans_result *result;
 
-    result = NULL;
-    if (error != NULL) {
-        result = jutrans_result_create(status, message);
-        *error = result;
+    result = jutrans_result_create(status, message);
+    if (result != NULL && path != NULL) {
+        if (!jutrans_result_set_path(result, path)) {
+            jutrans_result_destroy(result);
+            result = NULL;
+        }
     }
+
+    if (error != NULL) {
+        *error = result;
+    } else {
+        jutrans_result_destroy(result);
+    }
+}
+
+JUTRANS_API juconf_path *jutrans_config_append_path(
+    const juconf_path *parent,
+    const char *segment,
+    jutrans_result **error)
+{
+    size_t count;
+    const char **segments;
+    juconf_result *shared_error;
+    juconf_path *path;
+    size_t index;
+
+    count = juconf_path_segment_count(parent);
+    if (count == (size_t)-1 ||
+        count + 1 > (size_t)-1 / sizeof(*segments)) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to allocate configuration path",
+            NULL);
+        return NULL;
+    }
+    segments = (const char **)malloc((count + 1) * sizeof(*segments));
+    if (segments == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Unable to allocate configuration path",
+            NULL);
+        return NULL;
+    }
+    for (index = 0; index < count; index++) {
+        segments[index] = juconf_path_segment(parent, index);
+    }
+    segments[count] = segment;
+    shared_error = NULL;
+    path = juconf_path_from_segments(segments, count + 1, &shared_error);
+    free(segments);
+    if (path == NULL) {
+        if (shared_error != NULL) {
+            jutrans_config_report_juconf(error, shared_error);
+            juconf_result_destroy(shared_error);
+        } else {
+            jutrans_config_report(
+                error,
+                JUTRANS_STATUS_INTERNAL_ERROR,
+                "Unable to allocate configuration path",
+                NULL);
+        }
+    }
+    return path;
+}
+
+JUTRANS_API int jutrans_config_read_string(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    const char **value,
+    size_t *length,
+    jutrans_result **error)
+{
+    const juconf_value *scalar;
+
+    scalar = jutrans_config_value_at(
+        tree,
+        path,
+        JUCONF_LEAF_STRING,
+        error);
+    if (scalar == NULL) {
+        return 0;
+    }
+    *value = juconf_value_as_string(scalar, length);
+    if (*value == NULL || length == NULL) {
+        jutrans_config_report(
+            error,
+            JUTRANS_STATUS_INTERNAL_ERROR,
+            "Validated configuration string is unavailable",
+            juconf_path_text(path));
+        return 0;
+    }
+    return 1;
+}
+
+JUTRANS_API int jutrans_config_read_bool(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    int *value,
+    jutrans_result **error)
+{
+    const juconf_value *scalar;
+
+    scalar = jutrans_config_value_at(
+        tree,
+        path,
+        JUCONF_LEAF_BOOL,
+        error);
+    if (scalar == NULL) {
+        return 0;
+    }
+    *value = juconf_value_as_bool(scalar) ? 1 : 0;
+    return 1;
+}
+
+JUTRANS_API int jutrans_config_read_int64(
+    const juconf_tree *tree,
+    const juconf_path *path,
+    int64_t *value,
+    jutrans_result **error)
+{
+    const juconf_value *scalar;
+
+    scalar = jutrans_config_value_at(
+        tree,
+        path,
+        JUCONF_LEAF_INT64,
+        error);
+    if (scalar == NULL) {
+        return 0;
+    }
+    *value = juconf_value_as_int64(scalar);
+    return 1;
 }
 
 JUTRANS_API juconf_tree *jutrans_config_parse(
@@ -57,7 +261,6 @@ JUTRANS_API juconf_tree *jutrans_config_parse(
 {
     juconf_result *shared_error;
     juconf_tree *tree;
-    jutrans_result *mapped;
 
     if (error != NULL) {
         *error = NULL;
@@ -73,20 +276,16 @@ JUTRANS_API juconf_tree *jutrans_config_parse(
         return tree;
     }
     if (shared_error == NULL) {
-        jutrans_config_set_error(
+        jutrans_config_report(
             error,
             JUTRANS_STATUS_INTERNAL_ERROR,
-            "Unable to validate configuration");
+            "Unable to validate configuration",
+            NULL);
         return NULL;
     }
 
-    mapped = jutrans_result_from_juconf(shared_error);
+    jutrans_config_report_juconf(error, shared_error);
     juconf_result_destroy(shared_error);
-    if (error != NULL) {
-        *error = mapped;
-    } else {
-        jutrans_result_destroy(mapped);
-    }
     return NULL;
 }
 

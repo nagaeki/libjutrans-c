@@ -256,10 +256,20 @@ install(
 include(CTest)
 
 if(BUILD_TESTING)
-    add_executable(jutrans_tests tests/test_jutrans.c)
-    target_link_libraries(jutrans_tests PRIVATE jutrans)
-    jutrans_enable_warnings(jutrans_tests)
-    add_test(NAME jutrans_tests COMMAND jutrans_tests)
+    function(jutrans_add_test name source)
+        add_executable(${name} ${source})
+        target_link_libraries(${name} PRIVATE jutrans)
+        jutrans_enable_warnings(${name})
+        add_test(NAME ${name} COMMAND ${name})
+    endfunction()
+
+    jutrans_add_test(jutrans_tests tests/test_jutrans.c)
+    jutrans_add_test(jutrans_plan_tests tests/test_plan.c)
+    jutrans_add_test(jutrans_result_tests tests/test_result.c)
+    jutrans_add_test(jutrans_config_tests tests/test_config.c)
+    jutrans_add_test(jutrans_request_tests tests/test_request.c)
+    jutrans_add_test(jutrans_firewall_tests tests/test_firewall.c)
+    jutrans_add_test(jutrans_iptables_tests tests/test_iptables.c)
 
     add_executable(
         jutrans_declaration_consumer
@@ -308,34 +318,44 @@ if(BUILD_TESTING)
         config
         request
         firewall
+        firewall/actions
+        firewall/match
+        firewall/terms
+        firewall/filters
+        firewall/attachments
         iptables
         jutrans
     )
     foreach(JUTRANS_HEADER_NAME IN LISTS JUTRANS_PUBLIC_HEADERS)
+        string(
+            REPLACE "/" "_"
+            JUTRANS_HEADER_TARGET_NAME
+            "${JUTRANS_HEADER_NAME}"
+        )
         add_library(
-            jutrans_declaration_${JUTRANS_HEADER_NAME}
+            jutrans_declaration_${JUTRANS_HEADER_TARGET_NAME}
             OBJECT
             tests/declaration_header.c
         )
         target_include_directories(
-            jutrans_declaration_${JUTRANS_HEADER_NAME}
+            jutrans_declaration_${JUTRANS_HEADER_TARGET_NAME}
             BEFORE
             PRIVATE
                 "${PROJECT_SOURCE_DIR}/include"
                 "${PROJECT_SOURCE_DIR}/tests/declaration-only-overrides"
         )
         target_compile_definitions(
-            jutrans_declaration_${JUTRANS_HEADER_NAME}
+            jutrans_declaration_${JUTRANS_HEADER_TARGET_NAME}
             PRIVATE
                 "JUTRANS_HEADER=<jutrans/${JUTRANS_HEADER_NAME}.h>"
         )
         target_link_libraries(
-            jutrans_declaration_${JUTRANS_HEADER_NAME}
+            jutrans_declaration_${JUTRANS_HEADER_TARGET_NAME}
             PRIVATE
                 juconf::juconf
         )
         jutrans_enable_warnings(
-            jutrans_declaration_${JUTRANS_HEADER_NAME}
+            jutrans_declaration_${JUTRANS_HEADER_TARGET_NAME}
         )
     endforeach()
 
